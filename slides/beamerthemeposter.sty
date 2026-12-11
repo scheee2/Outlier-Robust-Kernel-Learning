@@ -1,0 +1,108 @@
+% =====================================================================
+% beamerthemeposter.sty: slide theme matching the research poster
+% (palette, fonts, logos, uppercase section boxes with a gold rule).
+% Colors are defined once here; change them in one place.
+% =====================================================================
+\ProvidesPackage{beamerthemeposter}
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage{lmodern}
+\RequirePackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\RequirePackage{amsmath,amssymb,bm}
+\RequirePackage{booktabs,tabularx}
+\RequirePackage{graphicx}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,decorations.pathreplacing}
+\usepgfplotslibrary{fillbetween}
+
+% ---- Palette (same hex values as the poster) ------------------------
+\definecolor{navy}{HTML}{182E29}     % headings, title
+\definecolor{brand}{HTML}{1D3D32}    % page background, sub-headings
+\definecolor{accent}{HTML}{4A7C64}   % mid green
+\definecolor{bodytext}{HTML}{26302C}
+\definecolor{lightbg}{HTML}{E8EDE9}  % callout fill
+\definecolor{sage}{HTML}{B4C0B7}     % light accents
+\definecolor{gold}{HTML}{FFB53D}     % rules, bullets, highlights
+\definecolor{golddark}{HTML}{A86C00} % key words on white
+\definecolor{mutegreen}{HTML}{8FAF9C}
+\definecolor{grayline}{HTML}{83948E}
+
+% ---- Beamer cleanup -------------------------------------------------
+\usefonttheme[onlymath]{serif}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=bodytext}
+\setbeamercolor{structure}{fg=brand}
+\setbeamercolor{alerted text}{fg=golddark}
+\setbeamerfont{alerted text}{series=\bfseries}
+\setbeamertemplate{itemize items}{\textcolor{gold}{\raisebox{0.2ex}{\scriptsize$\blacksquare$}}}
+\setbeamertemplate{itemize subitem}{\textcolor{accent}{--}}
+\setbeamertemplate{enumerate items}{\textcolor{golddark}{\bfseries\insertenumlabel.}}
+\setbeamertemplate{caption}{\insertcaption}
+\setlength{\leftmargini}{1.1em}
+\setlength{\leftmarginii}{1.1em}
+
+% ---- Canvas: green page with a white panel, like the poster ----------
+\newif\ifdarkslide
+\setbeamertemplate{background canvas}{%
+  \ifdarkslide
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[brand] (current page.south west) rectangle (current page.north east);
+    \end{tikzpicture}%
+  \else
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[brand] (current page.south west) rectangle (current page.north east);
+      \fill[white] ($(current page.south west)+(0.18,0.42)$) rectangle ($(current page.north east)+(-0.18,-0.18)$);
+    \end{tikzpicture}%
+  \fi}
+
+% ---- Frame title: uppercase, bold, gold rule (poster section style) --
+\setbeamertemplate{frametitle}{%
+  \vskip0.28cm
+  {\Large\bfseries\color{navy}\MakeUppercase{\insertframetitle}\par}%
+  \vskip-0.22cm
+  {\color{gold}\rule{\textwidth}{1.2pt}}\par
+  \vskip-0.15cm}
+\setbeamersize{text margin left=0.75cm,text margin right=0.75cm}
+
+% ---- Footline on the green band -------------------------------------
+\setbeamertemplate{footline}{%
+  \ifdarkslide\else
+  \leavevmode\hbox to\paperwidth{%
+    \hskip0.3cm{\tiny\color{sage}\insertshorttitle}%
+    \hfill{\tiny\color{sage}\insertsection}%
+    \hfill{\tiny\color{white}\bfseries\insertframenumber}\hskip0.3cm}%
+  \vskip0.12cm
+  \fi}
+
+% ---- Helpers ---------------------------------------------------------
+\newcommand{\key}[1]{\textbf{\textcolor{golddark}{#1}}}
+\newcommand{\sub}[1]{\par\smallskip{\bfseries\color{brand}#1}\par\smallskip}
+% Callout for a definition / theorem / key statement (poster style)
+\newtcolorbox{callout}[1][]{enhanced,colback=lightbg,colframe=brand,boxrule=0pt,
+  leftrule=3pt,arc=0pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,coltitle=brand,attach title to upper,
+  after title={\par\smallskip},title={#1}}
+% Small gold-bordered "takeaway" box
+\newtcolorbox{takeaway}{enhanced,colback=gold!12,colframe=gold,boxrule=0pt,
+  leftrule=3pt,arc=0pt,left=6pt,right=6pt,top=3pt,bottom=3pt}
+
+% Section divider / speaker hand-off slide.
+% \partslide{Part label}{Title}{Speaker}{one-line agenda}
+\newcommand{\partslide}[4]{%
+  \darkslidetrue
+  \begin{frame}[plain]
+    \vfill
+    \hspace*{0.6cm}\begin{minipage}{0.82\paperwidth}
+      {\color{gold}\bfseries\small\MakeUppercase{#1}}\par\vspace{0.25cm}
+      {\color{white}\Huge\bfseries #2\par}\vspace{0.25cm}
+      {\color{gold}\rule{0.35\paperwidth}{2pt}}\par\vspace{0.3cm}
+      {\color{sage}\large #4\par}\vspace{0.5cm}
+      {\color{white}\normalsize Presented by \textbf{#3}\par}
+    \end{minipage}
+    \vfill
+    \hfill\includegraphics[height=1.1cm]{figures/trail_logo_vector.pdf}\hspace*{0.5cm}\vspace*{0.4cm}
+  \end{frame}
+  \darkslidefalse}
