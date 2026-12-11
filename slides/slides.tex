@@ -129,17 +129,17 @@
 \begin{frame}{Kernel ridge regression and why it is fragile}
   \begin{columns}[c]
   \begin{column}{0.56\textwidth}
-    For a positive-definite kernel, e.g.\ Gaussian $k(\mathbf{x},\mathbf{x}')=e^{-\|\mathbf{x}-\mathbf{x}'\|^2/(2\sigma^2)}$,
+    Kernel $k$, e.g.\ Gaussian $k(\mathbf{x},\mathbf{x}')=e^{-\|\mathbf{x}-\mathbf{x}'\|^2/(2\sigma^2)}$:
     \begin{align*}
       \widehat{\bm\alpha}&=\arg\min_{\bm\alpha\in\mathbb{R}^n}\ \|K\bm\alpha-\mathbf{y}\|_2^2+\lambda\,\bm\alpha^\top K\bm\alpha,\\
       \widehat f(\mathbf{x})&=\textstyle\sum_{i=1}^n\widehat\alpha_i\,k(\mathbf{x}_i,\mathbf{x}).
     \end{align*}
     \begin{itemize}
-      \item \textbf{Why KRR:} learning in infinite-dimensional feature spaces without forming the features.
-      \item \textbf{Not robust:} a single outlier can move $\widehat f$ arbitrarily far.
+      \item \textbf{Why it matters:} KRR is a standard nonparametric tool and real data has poisoned or faulty points;
+            robust \emph{linear} regression has poly-time guarantees, robust \emph{kernel} regression does not. One outlier can move $\widehat f$ arbitrarily far.
     \end{itemize}
     \sub{Research question}
-    Can robust KRR be solved in \key{polynomial time} with a clean-data guarantee, by \emph{reducing it to robust linear regression on random features}?
+    Can robust KRR be solved in \key{polynomial time} with a guarantee, by \emph{reduction to robust linear regression on random features}?
   \end{column}
   \begin{column}{0.4\textwidth}\centering
     \begin{tikzpicture}[scale=0.42]
@@ -223,6 +223,32 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
+\begin{frame}{Intuition: what each step does}
+  \begin{columns}[t]
+  \begin{column}{0.48\textwidth}
+    \begin{enumerate}
+      \item \textbf{Whiten.} Map $\bm\phi\mapsto\widetilde\Sigma^{-1/2}\bm\phi$ so clean features look isotropic:
+            every direction has variance about 1.
+      \item \textbf{Filter covariates.} Outliers that move the fit must stick out in \emph{some} direction. After
+            whitening, that shows up as a direction with variance $\gg1$; down-weight the points that are large along it.
+      \item \textbf{Trim residuals.} Fit by gradient descent, but each step keeps only the $(1-\varepsilon)n$ points with the
+            smallest residuals, so label outliers stop pulling on the fit.
+    \end{enumerate}
+  \end{column}
+  \begin{column}{0.48\textwidth}
+    \begin{callout}[Why $\widetilde\Sigma$ must be relatively accurate]
+      If a direction has true variance $\lambda_j$ and the estimate is off by an additive $\delta\gg\lambda_j$, whitening
+      rescales it by $1/\sqrt{\delta}$ instead of $1/\sqrt{\lambda_j}$: the filter \key{cannot see} outliers hiding there,
+      and the fit can move freely along it.
+    \end{callout}
+    \smallskip
+    {\small The \texttt{lowvar} and \texttt{band} attacks in Part III aim exactly at these directions.}
+  \end{column}
+  \end{columns}
+  \note{Give the intuition before the theory. Whitening makes "unusual" mean the same thing in every direction; the filter catches covariate outliers; trimming catches label outliers. Everything depends on whitening being right in every direction, including tiny ones.}
+\end{frame}
+
+% ---------------------------------------------------------------------
 \begin{frame}{The relative accuracy requirement}
   The robust regression step whitens features with $\Sigma=\mathrm{Cov}(\bm\phi)$, which is unknown, so it must be estimated robustly.
   \begin{callout}[Requirement: relative accuracy (Mahalanobis norm)]
@@ -294,6 +320,25 @@
   \smallskip
   {\small Statistical-query lower bounds suggest efficient algorithms need about $D^2$ samples [Diakonikolas, Kane, Stewart 2017].}
   \note{Matrix depth gets the right sample count but is not efficiently computable. The fast filter is efficient but needs D squared. So the gap is between statistics and computation. This motivates Part III: avoid needing relative accuracy at all.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Guarantees and their assumptions}
+  \renewcommand{\arraystretch}{1.08}\small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}@{}}
+    \toprule
+    \textbf{Statement} & \textbf{Guarantee} & \textbf{Assumptions} \\
+    \midrule
+    RFF ridge [Rudi \& Rosasco] & Optimal KRR rate with $D\gtrsim\sqrt n\log n$, $\lambda\asymp1/\sqrt n$ & clean data, bounded kernel, source condition on $f_\star$ \\
+    Robust regression [Rathnashyam \& Gittens] & Error controlled in terms of $\varepsilon$ under strong contamination & sub-Gaussian covariates with \emph{known} $\Sigma$, Gaussian noise \\
+    Infeasibility (ours) & No $D$ meets both requirements for large $n$ & known poly-time estimators; up to constants and logs; SQ evidence for the $D^2$ cost \\
+    Relative rate (ours) & $\|\Sigma^{-1/2}\widehat\Sigma\Sigma^{-1/2}-I\|^2\lesssim\max(D/n,\varepsilon^2)$, optimal & Gaussian features, Huber contamination; matrix depth (not poly-time) \\
+    Ridge floor (ours) & relative error $\le\delta/\lambda_w$ in the floored geometry & bounded features $\|\bm\phi\|^2\le2$; deterministic \\
+    \bottomrule
+  \end{tabularx}
+  \par\smallskip
+  {\small\textbf{Proof idea (relative rate):} matrix depth is \key{affine equivariant}, so in the analysis whiten the data by $\Sigma^{-1/2}$ and apply the known operator-norm bound at $\Sigma=I$ [Chen, Gao, Ren 2018].}
+  \note{What is proven and under what assumptions. The first two are prior work we build on; the last three are ours. Note what is missing: an end-to-end guarantee for the floored pipeline, which is the open question in Part IV.}
 \end{frame}
 
 % =====================================================================
@@ -480,6 +525,30 @@
   \note{Ablation. Removing the filter changes nothing because it never triggers. Adding an intercept fixed the cluster attack. Trimmed ridge without any whitening is almost as good except on band10, and much faster. Initialization matters: starting from the nonrobust fit fails.}
 \end{frame}
 
+% ---------------------------------------------------------------------
+\begin{frame}{Cost compared to prior work}
+  \renewcommand{\arraystretch}{1.2}\small
+  \begin{tabularx}{\linewidth}{@{}Xcc@{}}
+    \toprule
+    \textbf{Method} & \textbf{Time} & \textbf{Space} \\
+    \midrule
+    Exact KRR (nonrobust) & $O(n^3)$ & $O(n^2)$ \\
+    Robust regression in kernel space (ITGD on the $n\times n$ kernel matrix) & $O(n^2)$ per iteration & $O(n^2)$ \\
+    Relative-error filter [Cheng et al.\ 2019] on features & $\approx\widetilde O(ND^2)$, needs $N\approx D^2/\varepsilon^2$ & $O(ND)$ \\
+    Matrix depth [Chen, Gao, Ren 2018] & not polynomial & -- \\
+    \midrule
+    \textbf{Ours:} sample $\widehat\Sigma$ + floored whitening + trimmed GD & $O(nD^2+D^3+TnD)$ & $O(nD+D^2)$ \\
+    \quad with $D\approx\sqrt n\log n$ & $\widetilde O(n^2)$ total & $\widetilde O(n^{1.5})$ \\
+    \bottomrule
+  \end{tabularx}
+  \par\medskip
+  \begin{itemize}
+    \item The floor lets us use the \key{plain sample covariance}: no $D^2$-sample robust estimator, no $D^4$-type cost.
+    \item Measured ($n=2000$, $D=1360$): whitened GD about 11\,s per fit; trimmed ridge without whitening 0.5\,s.
+  \end{itemize}
+  \note{Costs: exact KRR is cubic. Working in feature space costs n D squared for the covariance and D cubed for one eigendecomposition. With the usual D this is about n squared up to logs, and memory is n to the 1.5 instead of n squared. T is the number of gradient steps.}
+\end{frame}
+
 % =====================================================================
 \section{IV. Takeaways}
 \partslide{Part IV}{Takeaways and next steps}{What we learned, and where the theory goes from here}
@@ -512,9 +581,9 @@
 \end{frame}
 
 % ---------------------------------------------------------------------
-\begin{frame}{Next steps}
+\begin{frame}{Limitations and open questions}
   \begin{itemize}
-    \item \textbf{A theorem for the floored estimator.} Prove a prediction bound for trimmed, ridge-floored regression
+    \item \textbf{No end-to-end guarantee yet.} The floored pipeline works empirically; the theorem is open. Prove a prediction bound for trimmed, ridge-floored regression
           that needs only additive covariance error, so no $\lambda_{\min}(\Sigma)$ appears.
     \item \textbf{Fewer features.} Sample features by ridge leverage scores so $D$ scales with the effective dimension
           $d_\lambda\ll\sqrt n$; the leverage scores themselves must be estimated from corrupted data.
@@ -522,7 +591,7 @@
           understand when whitening is needed (band attacks) and drop what is not.
     \item \textbf{Extend iterative hard thresholding to ridge regression:} robust ridge regression is largely unexplored,
           and it is not known whether ITGD keeps its guarantees with a ridge penalty.
-    \item \textbf{Real data:} Friedman \#1 and a social-media productivity dataset.
+    \item \textbf{Only synthetic data so far.} Next: Friedman \#1 and a social-media productivity dataset.
   \end{itemize}
   \note{Close with the open problems. The first is the core theory contribution we are working on for the paper.}
 \end{frame}
