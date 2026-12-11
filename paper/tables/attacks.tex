@@ -1,0 +1,17 @@
+\begin{tabular}{llccccccccc}
+\toprule
+ & & \multicolumn{4}{c}{tuning attacks} & \multicolumn{5}{c}{held-out attacks}\\
+\cmidrule(lr){3-6}\cmidrule(lr){7-11}
+$\varepsilon$ & estimator & flip & gross & lowvar & band5 & tail & cluster & band10 & spread & shift\\
+\midrule
+0.1 & Robust (ours) & \textbf{0.12} & 0.12 & 0.12 & \textbf{0.14} & 0.12 & \textbf{0.22} & \textbf{0.12} & \textbf{0.12} & \textbf{0.16}\\
+ & KRR, corrupted & 0.27 & \textbf{0.09} & \textbf{0.09} & 0.21 & \textbf{0.12} & 0.33 & 0.39 & 0.37 & 0.28\\
+ & RFF ridge, corrupted & 0.28 & 22 & 0.19 & 0.22 & 0.25 & 0.37 & 0.40 & 0.39 & 0.30\\
+ & RFF ridge, clean & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10\\
+\midrule
+0.2 & Robust (ours) & \textbf{0.14} & 0.15 & 0.15 & 0.26 & \textbf{0.15} & \textbf{0.35} & \textbf{0.32} & \textbf{0.17} & \textbf{0.35}\\
+ & KRR, corrupted & 0.46 & \textbf{0.09} & \textbf{0.10} & \textbf{0.22} & 0.17 & 0.48 & 0.41 & 0.57 & 0.36\\
+ & RFF ridge, corrupted & 0.47 & 32 & 0.24 & 0.23 & 0.34 & 0.54 & 0.42 & 0.60 & 0.38\\
+ & RFF ridge, clean & 0.11 & 0.11 & 0.11 & 0.11 & 0.11 & 0.11 & 0.11 & 0.11 & 0.11\\
+\bottomrule
+\end{tabular}
