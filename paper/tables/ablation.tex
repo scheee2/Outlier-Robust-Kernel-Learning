@@ -1,0 +1,16 @@
+\begin{tabular}{lcccccccc}
+\toprule
+ & \multicolumn{4}{c}{$\varepsilon=0.1$} & \multicolumn{4}{c}{$\varepsilon=0.2$}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+variant & flip & cluster & lowvar & band10 & flip & cluster & lowvar & band10\\
+\midrule
+Whitened GD + filter (sample reference) & 0.13 & 0.23 & 0.12 & 0.15 & 0.14 & 0.30 & 0.14 & 0.35\\
+Whitened GD + filter (oracle reference) & 0.13 & 0.24 & 0.12 & 0.14 & 0.14 & 0.30 & 0.13 & 0.31\\
+Whitened GD, no filter & 0.13 & 0.23 & 0.12 & 0.15 & 0.14 & 0.30 & 0.14 & 0.35\\
+Trimmed ridge, no whitening, init 0 & 0.12 & 0.11 & 0.12 & 0.18 & 0.13 & 0.12 & 0.12 & 0.36\\
+Trimmed ridge, no whitening, init ridge & 0.12 & 0.49 & 0.27 & 0.23 & 0.13 & 0.65 & 0.36 & 0.41\\
+\midrule
+RFF ridge on clean data (oracle) & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10 & 0.10\\
+KRR on corrupted data & 0.28 & 0.32 & 0.09 & 0.31 & 0.47 & 0.36 & 0.09 & 0.35\\
+\bottomrule
+\end{tabular}

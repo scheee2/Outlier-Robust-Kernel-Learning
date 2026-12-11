@@ -1,0 +1,457 @@
+% =====================================================================
+% Final report -- CSCI 6220 Randomized Algorithms, Fall 2026
+% Outlier-Robust Kernel Ridge Regression via Random Fourier Features
+%
+% Build (from this folder):
+%   python make_figures.py        % figures/ and tables/ from ../experiments/results
+%   pdflatex paper && bibtex paper && pdflatex paper && pdflatex paper
+% or simply:  latexmk -pdf paper
+% =====================================================================
+\documentclass{article}
+\usepackage{iclr2026_conference,times}
+\input{math_commands.tex}
+
+% Camera-ready mode: shows author names.
+\iclrfinalcopy
+
+\setcitestyle{numbers,square,sort&compress,citesep={,}}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{booktabs,enumitem,microtype,xcolor,graphicx}
+\usepackage{algorithm,algpseudocode}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\providecommand{\R}{\mathbb{R}}
+\providecommand{\E}{\mathbb{E}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\op}{\mathrm{op}}
+\newcommand{\lkrr}{\lambda_{\mathrm{KRR}}}
+
+\title{Outlier-Robust Kernel Ridge Regression\\
+  via Random Fourier Features}
+
+\author{Eric Scheer \\
+  Department of Computer Science\\
+  Rensselaer Polytechnic Institute\\
+  Troy, NY 12180, USA \\
+  \texttt{scheee2@rpi.edu}
+}
+
+\begin{document}
+\maketitle
+\ifdefined\lhead\lhead{CSCI 6220 Randomized Algorithms, Final Project Report \hfill Fall 2026}\fi
+
+\begin{abstract}
+We study kernel ridge regression (KRR) when an adversary may replace an
+$\varepsilon$ fraction of the training pairs. A corrupted input corrupts a whole
+row and column of the kernel matrix, but after a random Fourier feature (RFF)
+map it corrupts only one row of the feature matrix, so robust KRR looks like
+robust linear regression in $D$ dimensions. We show that this reduction does
+not go through as stated: the robust linear regression step needs the feature
+covariance to \emph{relative} accuracy, which known polynomial-time estimators
+deliver only with $D^2/\delta^2$ samples, while RFF needs
+$D\gtrsim\sqrt n\log n$ features; the two requirements are incompatible for
+large $n$. We then give a simple way around the obstruction: for bounded
+features the plain sample covariance has a dimension-free \emph{additive}
+error, and a ridge floor in the whitening step turns it into a relative error
+in the ridge geometry. The resulting pipeline (cross-fitted covariance,
+ridge-floored whitening, covariate filtering, trimmed gradient descent) beats
+KRR and RFF ridge on corrupted data in the worst case over nine attacks,
+including white-box attacks on low-variance feature directions. Ablations show
+an honest caveat: in our experiments the robustness comes from trimming with a
+good starting point, and neither the filter nor the whitening is what makes the
+method work.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Kernel ridge regression is a flexible nonparametric method, but like least
+squares it can be ruined by a handful of adversarial training points. Robust
+\emph{linear} regression under strong contamination is by now well understood:
+filtering and iterative trimming give polynomial-time estimators with
+dimension-free error guarantees
+\citep{diakonikolas2019,bhatia2015,shen2019,dong2019}. For kernels the picture
+is less clear, because one corrupted input $\mathbf{x}_i$ changes the entire
+$i$-th row and column of the kernel matrix $K$, so clean and corrupted points
+are coupled.
+
+Random features \citep{rahimi2007} seem to remove this coupling. With an RFF map
+$\bm\phi:\R^d\to\R^D$, KRR is approximated by ridge regression on
+$\bm\phi(\mathbf{x}_i)$, and a corrupted pair now corrupts a single row of the
+$n\times D$ feature matrix. Robust KRR therefore \emph{looks} like robust linear
+regression in $\R^D$, and one could hope to apply the pipeline of
+\citet{rathnashyam2024}, which filters the covariates and then trims the labels.
+This report asks whether that reduction works, and what to do if it does not.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{An obstruction} (\cref{sec:obstruction}). The covariate filter
+        whitens by the feature covariance $\Sigma$, so it needs $\Sigma$ to
+        relative accuracy. Known polynomial-time robust estimators need about
+        $D^2/\delta^2$ samples for that, which caps $D\le\delta\sqrt{n/2}$,
+        while RFF needs $D\gtrsim\sqrt n\log n$. The RFF covariance makes this
+        worse: almost all of its spectrum lies far below $\varepsilon\norm{\Sigma}$
+        (\cref{fig:spectrum}).
+  \item \textbf{A ridge floor that avoids it} (\cref{sec:method}). For bounded
+        features the sample covariance of a contaminated sample has additive
+        error $\delta\approx\varepsilon B+\tilde O(1/\sqrt m)$ with no dependence
+        on $D$. Whitening by $\widehat\Sigma+\lambda_wI$ with
+        $\lambda_w\gtrsim\delta$ gives a constant relative error in the ridge
+        geometry (\cref{cor:relative}), which is all the filter needs.
+  \item \textbf{An attack-agnostic evaluation} (\cref{sec:experiments}) on a
+        synthetic problem with an exactly known target, with nine attacks
+        split into a tuning set and a held-out set, plus ablations that
+        isolate which component does the work.
+\end{enumerate}
+
+% =====================================================================
+\section{Problem setting and background}
+\label{sec:problem}
+
+A clean pair $(\mathbf{X},Y)$ satisfies $Y=f_\star(\mathbf{X})+\xi$ with
+$\xi\sim N(0,s^2)$ independent of $\mathbf{X}$.
+
+\begin{definition}[Strong $\varepsilon$-contamination]
+Draw $S=\{(\mathbf{x}_i,y_i)\}_{i=1}^n$ i.i.d.\ from the clean distribution.
+An adversary who sees $S$ (and here also $f_\star$ and the feature map) replaces
+at most $\varepsilon n$ pairs arbitrarily. The learner sees only the result
+$\widetilde S$.
+\end{definition}
+
+\paragraph{KRR and random features.}
+KRR with kernel $k$ predicts
+$\widehat f(\mathbf{x})=\sum_i\widehat\alpha_ik(\mathbf{x}_i,\mathbf{x})$ with
+$\widehat{\bm\alpha}=(K+n\lambda I)^{-1}\mathbf{y}$. For a shift-invariant kernel
+with $k(\mathbf 0)=1$, Bochner's theorem gives a probability measure $p$ with
+$k(\mathbf{x},\mathbf{x}')=\E_{\bm\omega\sim p,\,b\sim U[0,2\pi]}
+[2\cos(\bm\omega^\top\mathbf{x}+b)\cos(\bm\omega^\top\mathbf{x}'+b)]$
+\citep{rahimi2007}. With $D$ independent draws,
+$\bm\phi(\mathbf{x})=\sqrt{2/D}\,[\cos(\bm\omega_j^\top\mathbf{x}+b_j)]_{j=1}^D$,
+so $\norm{\bm\phi(\mathbf{x})}_2^2\le B:=2$, and RFF ridge regression
+$\min_{\bm\beta}\frac1n\norm{\Phi\bm\beta-\mathbf{y}}^2+\lambda\norm{\bm\beta}^2$
+approximates KRR. \citet{rudi2017} show that $D=O(\sqrt n\log n)$ features at
+$\lambda\asymp1/\sqrt n$ match the optimal KRR rate.
+
+\paragraph{Related work.}
+Iterative trimming for regression goes back to least trimmed squares
+\citep{rousseeuw1984} and is analyzed under adversarial corruption by
+\citet{bhatia2015,shen2019}. Covariate filtering \citep{dong2019} downweights
+points whose whitened covariance is too large in some direction. The pipeline
+of \citet{rathnashyam2024} combines the two for nonlinear models under strong
+contamination, assuming sub-Gaussian covariates whitened by the true $\Sigma$.
+Robust covariance estimation in high dimensions is surveyed by
+\citet{diakonikolas2019}: polynomial-time estimators
+\citep{diakonikolas2016,cheng2019} use $\tilde O(D^2/\varepsilon^2)$ samples,
+statistical query lower bounds suggest that about $D^2$ is needed in polynomial
+time \citep{diakonikolas2017}, and the information-theoretic operator-norm rate
+is $\max(D/n,\varepsilon^2)$ \citep{chen2018}. Dimension-free bounds in terms of
+the effective rank \citep{abdalla2022} are additive and not known to be
+efficiently computable. To our knowledge no prior work gives a polynomial-time
+robust KRR estimator with a clean-data prediction guarantee in this model.
+
+% =====================================================================
+\section{Why the reduction to robust linear regression fails}
+\label{sec:obstruction}
+
+The filter of \citet{dong2019} and the analysis of \citet{rathnashyam2024} work
+on whitened covariates $\Sigma^{-1/2}\bm\phi(\mathbf{x}_i)$, whose clean second
+moment is $I$; the filter stops once the weighted covariance is within
+$O(\varepsilon\log(1/\varepsilon))$ of $I$. With an estimate $\widetilde\Sigma$ in
+place of $\Sigma$, the whitened clean covariance is
+$\widetilde\Sigma^{-1/2}\Sigma\widetilde\Sigma^{-1/2}$, which is within
+$O(\delta)$ of $I$ exactly when
+\begin{equation}
+  \norm{\Sigma^{-1/2}(\widetilde\Sigma-\Sigma)\Sigma^{-1/2}}_\op\le\delta .
+  \label{eq:relative}
+\end{equation}
+So the reduction needs $\Sigma$ to relative accuracy
+$\delta\lesssim\varepsilon\log(1/\varepsilon)$, estimated from corrupted data.
+
+\paragraph{Upper bound on $D$.}
+The best known polynomial-time estimators achieve \eqref{eq:relative} with
+about $D^2/\delta^2$ samples (up to logarithmic factors). If half of the sample
+estimates $\Sigma$ and the other half is used for regression, this needs
+$D^2/\delta^2\le n/2$, that is, $D\le\delta\sqrt{n/2}$.
+
+\paragraph{Lower bound on $D$.}
+For uniformly sampled features to match the KRR rate, \citet{rudi2017} need
+$D\gtrsim\sqrt n\log n$.
+
+\begin{proposition}[Infeasibility]
+\label{prop:infeasible}
+With constants $c_1,c_2$, the two conditions $D\le c_1\delta\sqrt n$ and
+$D\ge c_2\sqrt n\log n$ hold together only if $\log n\le(c_1/c_2)\,\delta$.
+Since $\delta<1$, this fails for all $n>\exp(c_1/c_2)$.
+\end{proposition}
+
+\paragraph{The barrier is computational, not statistical.}
+Relative accuracy itself is not expensive information-theoretically. The
+matrix-depth estimator of \citet{chen2018} is affine equivariant: running it on
+$\{A\mathbf{z}_i\}$ returns $A\widehat\Sigma A^\top$. Applying their operator-norm
+bound in the coordinates $\Sigma^{-1/2}\mathbf{z}$, where the clean covariance is
+$I$, gives $\norm{\Sigma^{-1/2}\widehat\Sigma\Sigma^{-1/2}-I}_\op^2\lesssim
+\max(D/n,\varepsilon^2)$ for Gaussian data, so $n\asymp D/\delta^2$ samples
+suffice. Depth is not efficiently computable, however, and the SQ evidence
+above suggests that no efficient estimator matches it.
+
+\paragraph{The spectrum of $\Sigma$ makes relative accuracy demanding.}
+\Cref{fig:spectrum} shows the exact population spectrum of
+$\Sigma=\mathrm{Cov}(\bm\phi(\mathbf{X}))$ for our experimental setup. The
+eigenvalues decay geometrically from $3.9\times10^{-2}$ to $5.6\times10^{-8}$;
+97.7\% of them lie below $0.1\norm{\Sigma}_2$. In all of these directions an
+$\varepsilon$ fraction of bounded outliers can change the variance by far more
+than its clean value, while barely moving $\norm{\widehat\Sigma-\Sigma}_\op$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/rff_spectrum.pdf}
+  \vspace{-14pt}
+  \caption{Eigenvalues of the population RFF covariance $\Sigma$ ($d=10$,
+  Gaussian kernel, $D=1360$, closed form). The shaded \emph{blind band}
+  $[\lkrr,\lambda_w]$ contains directions that ridge-floored whitening
+  hides from the filter but that the regression can still move along
+  (\cref{sec:method}).}
+  \label{fig:spectrum}
+\end{figure}
+
+% =====================================================================
+\section{A ridge floor instead of relative accuracy}
+\label{sec:method}
+
+Bounded features give something for free: the plain sample covariance is
+accurate in operator norm, with no dependence on $D$.
+
+\begin{lemma}[Additive error of the contaminated sample second moment]
+\label{lem:additive}
+Let $\mathbf{z}_1,\dots,\mathbf{z}_m\in\R^D$ be i.i.d.\ with
+$\norm{\mathbf{z}_i}^2\le B$ and second moment $M=\E\mathbf{z}\mathbf{z}^\top$,
+and let an adversary replace at most $\varepsilon m$ of them by arbitrary
+vectors of squared norm at most $B$. Then the second moment $\widehat M$ of the
+corrupted sample satisfies, with probability at least $1-\tau$,
+\[
+  \norm{\widehat M-M}_\op\le\delta:=\varepsilon B
+  +\sqrt{\frac{2B\norm{M}_\op\log(2D/\tau)}{m}}+\frac{2B\log(2D/\tau)}{3m}.
+\]
+\end{lemma}
+\begin{proof}
+Let $\widehat M_0$ be the second moment of the clean sample. The
+matrices $\mathbf{X}_i=(\mathbf{z}_i\mathbf{z}_i^\top-M)/m$ are independent, mean
+zero, and satisfy $\norm{\mathbf{X}_i}_\op\le B/m$ (a difference of two PSD
+matrices of norm at most $B$) and
+$\norm{\sum_i\E\mathbf{X}_i^2}_\op\le B\norm{M}_\op/m$. Matrix Bernstein
+\citep{tropp2015} bounds $\norm{\widehat M_0-M}_\op$ by the last two terms.
+Each replaced point changes $\widehat M$ by
+$(\tilde{\mathbf{z}}\tilde{\mathbf{z}}^\top-\mathbf{z}\mathbf{z}^\top)/m$,
+again of norm at most $B/m$, so $\norm{\widehat M-\widehat M_0}_\op\le\varepsilon B$.
+\end{proof}
+Centering by the sample mean adds a term of the same order, since the mean
+moves by at most $2\varepsilon\sqrt B$. What \cref{lem:additive} cannot give is
+relative accuracy in directions with eigenvalue below $\delta$, which by
+\cref{fig:spectrum} is nearly all of them. A ridge floor fixes this.
+
+\begin{corollary}[Relative accuracy in the ridge geometry]
+\label{cor:relative}
+If $\norm{\widehat\Sigma-\Sigma}_\op\le\delta$ and $\lambda_w\ge\delta/\rho$ for
+some $\rho<1$, then
+$(1-\rho)(\Sigma+\lambda_wI)\preceq\widehat\Sigma+\lambda_wI\preceq(1+\rho)(\Sigma+\lambda_wI)$.
+\end{corollary}
+\begin{proof}
+For any $\mathbf{v}$,
+$|\mathbf{v}^\top(\widehat\Sigma-\Sigma)\mathbf{v}|\le\delta\norm{\mathbf{v}}^2
+\le\rho\lambda_w\norm{\mathbf{v}}^2\le\rho\,\mathbf{v}^\top(\Sigma+\lambda_wI)\mathbf{v}$.
+\end{proof}
+So \eqref{eq:relative} holds for the regularized covariance
+$\Sigma+\lambda_wI$, from $O(\log D/\delta^2)$ samples instead of $D^2/\delta^2$.
+The price is that directions with eigenvalue below $\lambda_w$ are shrunk by the
+whitening and become nearly invisible to the filter. If the regression is also
+regularized at $\lambda_w$, the fit cannot move much along them, but this adds
+ridge bias of order $\lambda_w\asymp\varepsilon$. We therefore \emph{decouple}
+the two: whiten at $\lambda_w$ but penalize the regression only at
+$\lambda_{\mathrm{reg}}\ll\lambda_w$. Directions with eigenvalue in
+$[\lambda_{\mathrm{reg}},\lambda_w]$ (the blind band in \cref{fig:spectrum})
+are then the natural target for an attacker, and we test exactly that.
+
+\begin{algorithm}[t]
+\caption{Cross-fitted robust RFF regression}
+\label{alg:pipeline}
+\begin{algorithmic}[1]
+\Require corrupted sample $\{(\mathbf{x}_i,y_i)\}_{i=1}^n$, $\varepsilon$, RFF map $\bm\phi$, constant $\kappa$
+\State Split $[n]$ into 5 folds $F_1,\dots,F_5$
+\For{$k=1,\dots,5$}
+  \State $\widehat{\bm\mu},\widehat\Sigma\gets$ sample mean and covariance of $\bm\phi(\mathbf{x}_i)$, $i\in F_k$
+  \State $\lambda_w\gets\max\big(\kappa(\varepsilon B+\delta_s),\lambda_{\mathrm{reg}}\big)$,\; $\delta_s$ = the Bernstein term of \cref{lem:additive}
+  \State $S\gets\widehat\Sigma+\lambda_wI$;\; $\mathbf{u}_i\gets S^{-1/2}(\bm\phi(\mathbf{x}_i)-\widehat{\bm\mu})$ for $i\notin F_k$
+  \State $\omega\gets$ covariate filter \citep{dong2019} on $\{\mathbf{u}_i\}$ with reference $S^{-1/2}\widehat\Sigma S^{-1/2}$
+  \State $\mathbf{w}_k\gets$ trimmed GD on $\frac12\sum_{i\in\mathcal{T}(\mathbf{w})}\omega_i(\mathbf{u}_i^\top\mathbf{w}-y_i)^2/|\mathcal T|+\frac{\lambda_{\mathrm{reg}}}{2}\mathbf{w}^\top S^{-1}\mathbf{w}$ from $\mathbf{w}=0$,
+  \Statex \hspace{\algorithmicindent} where $\mathcal{T}(\mathbf{w})$ keeps the $1-\varepsilon_R$ fraction with the smallest residuals
+  \State $\bm\beta_k\gets S^{-1/2}\mathbf{w}_k$;\; intercept $\gets$ trimmed mean of the residuals
+\EndFor
+\State \Return $\widehat f(\mathbf{x})=\frac15\sum_k\big(\bm\beta_k^\top(\bm\phi(\mathbf{x})-\widehat{\bm\mu}_k)+b_k\big)$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{The pipeline.}
+\Cref{alg:pipeline} gives the full method. The penalty
+$\frac{\lambda_{\mathrm{reg}}}2\mathbf{w}^\top S^{-1}\mathbf{w}$ equals
+$\frac{\lambda_{\mathrm{reg}}}2\norm{\bm\beta}^2$, so the fixed point is a
+trimmed ridge solution and the whitening only preconditions the descent; the
+whitened Hessian has eigenvalues in $[\lambda_{\mathrm{reg}}/\lambda_w,1]$, so
+step size $1$ is safe. All constants come from rules: $B=2$; trimming fraction
+$\varepsilon_R=\varepsilon+3\sqrt{\varepsilon/m_R}$ on a regression set of size
+$m_R$; filter constant $C=2$ with a tolerance covering the clean sampling
+fluctuation $2\sqrt{d_\lambda/m}+d_\lambda/m$, where
+$d_\lambda=\mathrm{tr}\,\widehat\Sigma(\widehat\Sigma+\lambda_wI)^{-1}$;
+$\lambda_{\mathrm{reg}}=c/\sqrt n$ chosen by cross-validation on the
+\emph{corrupted} sample with a trimmed validation loss. Only $\kappa$ is free,
+and it is chosen by a rule fixed in advance (\cref{sec:experiments}). Cross-fitting
+over five folds replaces a single half/half split: it uses every point for
+regression four times and reduced the error at $\varepsilon=0$ from 0.135 to 0.108
+at $D=1360$ in our runs.
+
+% =====================================================================
+\section{Experiments}
+\label{sec:experiments}
+
+\paragraph{Data with a known target.}
+$\mathbf{X}\sim N(0,I_{10})$, Gaussian kernel of width $\sigma=2\sqrt2$, $n=2000$,
+noise $s=0.3$. For this pair the kernel integral operator $T$ has a closed-form
+Hermite eigensystem \citep{rasmussen2006}, which lets us build
+$f_\star=T^{r}g$ ($r=1$, white-noise $g$ on the 3003 eigenfunctions of total
+degree $\le5$) exactly and evaluate
+$\norm{\widehat f-f_\star}_{L^2(P_X)}/\mathrm{sd}(f_\star)$ on a fresh sample; a
+value of 1 is the best constant predictor. The KRR reference uses
+$\lkrr=c/\sqrt n$ with $c=0.0147$ chosen by clean cross-validation. We use
+$D\in\{340,1360\}$ ($340\approx\sqrt n\log n$), $\varepsilon\in\{0,0.02,0.05,0.1,0.15,0.2\}$,
+and 5 trials per setting.
+
+\paragraph{Attacks.} All attacks replace whole pairs in input space.
+\emph{Tuning set} (used to choose $\kappa$): \texttt{flip} ($y\gets-y$);
+\texttt{gross} (inputs on a sphere of radius $100\sqrt d$, labels $100\times$ the
+nominal label bound); \texttt{lowvar} (white-box: of $20n$ candidates from
+$N(0,9I)$, keep those with the largest feature score along the smallest-eigenvalue
+eigenvector of $\Sigma$); \texttt{band5}.
+\emph{Held-out set}: \texttt{tail} (sphere of radius $3\sqrt d$);
+\texttt{cluster} (a tight cluster at the point of largest $|f_\star|$, with the
+opposite label); and three \emph{band attacks}. A band attack knows $\Sigma$,
+$f_\star$ and the pipeline's $\lambda_w$, targets the top eigenvector $\mathbf{v}$
+of $\Sigma$ in the blind band $[\lkrr,\lambda_w]$, picks in-distribution inputs
+with the largest score $s_i=(\bm\phi(\mathbf{x}_i)-\bm\mu)^\top\mathbf{v}$, and labels them
+consistently with the shifted model $\bm\beta_\star+\Delta\mathbf{v}$, so every
+outlier's extra residual is at most $10s$ (\texttt{band10}; \texttt{band5}:
+$5s$). \texttt{spread} splits the outliers over the top 10 band directions, and
+\texttt{shift} uses one random direction.
+
+\paragraph{Choosing $\kappa$.} The rule, fixed before looking at held-out
+results, picks the $\kappa\in\{0.1,0.3,1\}$ with the smallest worst-case
+tuning-set error averaged over $\varepsilon>0$ and both $D$. It picks
+$\kappa=0.1$ (scores 0.194, 0.197, 0.198). The choice barely matters, and
+$\kappa=0.1$ is far below the worst-case requirement $\kappa\ge1/\rho>1$ of
+\cref{cor:relative}: the worst-case additive bound is loose in practice.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/worst_case.pdf}
+  \vspace{-16pt}
+  \caption{Worst case over the five held-out attacks (mean over 5 trials).
+  The robust pipeline with $\kappa=0.1$ is never chosen on these attacks.}
+  \label{fig:worst}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Error $\norm{\widehat f-f_\star}/\mathrm{sd}(f_\star)$ per attack at $D=1360$
+  (mean of 5 trials). Bold: best of the three estimators that see corrupted data.}
+  \label{tab:attacks}
+  \centering\small\setlength{\tabcolsep}{3.6pt}
+  \input{tables/attacks.tex}
+\end{table}
+
+\paragraph{Main result.}
+\Cref{fig:worst} shows that in the worst case over held-out attacks the robust
+pipeline is better than both KRR and RFF ridge on corrupted data for every
+$\varepsilon>0$; at $D=1360$ and $\varepsilon=0.1$ its error is 0.22 against 0.39
+for KRR and 0.41 for RFF ridge. It is still about twice the clean RFF floor
+(0.10) and grows roughly linearly in $\varepsilon$. \Cref{tab:attacks} breaks
+this down. At $\varepsilon=0.1$ the pipeline is best or within $0.03$ of the best on
+every attack; at $\varepsilon=0.2$ it loses to KRR on corrupted data under
+\texttt{gross}, \texttt{lowvar} and \texttt{band5}, by up to $0.06$.
+\texttt{gross}, \texttt{lowvar} and (at small $\varepsilon$) \texttt{tail} barely
+hurt exact KRR, because far-away points have almost no influence under a
+Gaussian kernel; they are dangerous only after the feature map, where
+\texttt{gross} raises RFF ridge to an error of 22. The hardest attacks for the
+pipeline are \texttt{cluster} and the band attacks at $\varepsilon=0.2$. Larger
+$D$ helps: at $\varepsilon=0.1$ under \texttt{band10} the error falls from 0.157
+($D=340$) to 0.124 ($D=1360$), tracking the clean RFF floor.
+
+\begin{table}[t]
+  \caption{Ablations at $D=1360$, $\lambda_w=0.016$, 3 trials. The filter and the
+  whitening matter little; the starting point of trimming matters a lot.}
+  \label{tab:ablation}
+  \centering\small\setlength{\tabcolsep}{4pt}
+  \input{tables/ablation.tex}
+\end{table}
+
+\paragraph{What does the work?}
+\Cref{tab:ablation} removes components one at a time on the same draws.
+(i) \emph{The covariate filter almost never changes the result.} With the
+sample reference it gives the same numbers as no filter at all, and in the main
+evaluation the mean filter weight on outliers is 1.0: the filter never fires.
+Only an oracle reference (the population $\Sigma$) helps, and only under
+\texttt{band10} at $\varepsilon=0.2$ (0.35 to 0.31). In-distribution outliers
+that each look ordinary are, by design, hard to see in second moments.
+(ii) \emph{Whitening is not needed for robustness.} Trimmed ridge solved by
+concentration steps, with no covariance at all, matches the whitened pipeline
+and is much better under \texttt{cluster} (0.11 vs.\ 0.23 at $\varepsilon=0.1$),
+possibly because the fixed number of descent steps ends before the trimmed set settles. Whitening helps
+only under \texttt{band10}.
+(iii) \emph{The starting point is critical.} Starting the trimming from the
+nonrobust ridge fit instead of from zero (where the first kept set is the
+labels closest to their median) more than doubles the error under
+\texttt{cluster} and \texttt{lowvar}.
+
+% =====================================================================
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+Robust KRR does not reduce to robust linear regression on random features in
+the obvious way, because the reduction needs relative covariance accuracy that
+efficient estimators cannot provide at the number of features RFF requires. A
+ridge floor sidesteps this cheaply, and the resulting estimator is empirically
+robust across nine attacks, but our ablations show that most of its robustness
+comes from trimming started at a robust point, not from the covariance
+machinery that motivated it. We see this as the main lesson: for bounded
+features and these attacks, iterative trimming in the RFF space is a strong
+baseline that any robust-covariance step must beat.
+
+The limitations are substantial. We have no end-to-end prediction guarantee:
+\cref{cor:relative} controls the whitening, but a bound on
+$\norm{\widehat f-f_\star}$ for the decoupled pipeline, including the blind band, is
+open. All experiments are synthetic, with $d=10$, $n=2000$ and $\varepsilon$
+known to the learner. The adversaries are strong (white-box) but not
+optimal. Natural next steps are a perturbation theorem for trimmed ridge in the
+RFF space, feature sampling by ridge leverage scores so that $D$ scales with the
+effective dimension instead of $\sqrt n$ \citep{rudi2017,avron2017}, and
+experiments on real data.
+
+\paragraph{Reproducibility.} Code, cached results and the scripts that build
+every figure and table are at
+\url{https://github.com/scheee2/Outlier-Robust-Kernel-Learning}.
+
+\bibliography{references}
+\bibliographystyle{plainnat}
+
+\end{document}

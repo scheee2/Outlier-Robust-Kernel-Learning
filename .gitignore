@@ -42,3 +42,11 @@ ENV/
 *.toc
 
 CLAUDE.md
+# Per-draw experiment outputs (merged results live in experiments/results/*_all.csv)
+experiments/results/agnostic/
+experiments/results/filter_study/
+experiments/results/trimmed_ridge/
+experiments/results/d_sweep/
+experiments/results/band_options/
+*.bbl
+*.blg

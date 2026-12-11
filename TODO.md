@@ -1,6 +1,6 @@
 # TODO
 
-Open work on `experiments/robust_rff_itgd.ipynb`. Background and current settings are in `CLAUDE.md`.
+Open work on `experiments/robust_rff_itgd.ipynb`. Historical notes from October 2026; the final settings are in the README and the paper.
 
 ## 1. Increase the number of RFFs until clean RFF matches clean KRR
 
