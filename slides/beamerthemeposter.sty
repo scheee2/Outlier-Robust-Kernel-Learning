@@ -89,9 +89,9 @@
 \newtcolorbox{takeaway}{enhanced,colback=gold!12,colframe=gold,boxrule=0pt,
   leftrule=3pt,arc=0pt,left=6pt,right=6pt,top=3pt,bottom=3pt}
 
-% Section divider / speaker hand-off slide.
-% \partslide{Part label}{Title}{Speaker}{one-line agenda}
-\newcommand{\partslide}[4]{%
+% Section divider slide.
+% \partslide{Part label}{Title}{one-line agenda}
+\newcommand{\partslide}[3]{%
   \darkslidetrue
   \begin{frame}[plain]
     \vfill
@@ -99,8 +99,7 @@
       {\color{gold}\bfseries\small\MakeUppercase{#1}}\par\vspace{0.25cm}
       {\color{white}\Huge\bfseries #2\par}\vspace{0.25cm}
       {\color{gold}\rule{0.35\paperwidth}{2pt}}\par\vspace{0.3cm}
-      {\color{sage}\large #4\par}\vspace{0.5cm}
-      {\color{white}\normalsize Presented by \textbf{#3}\par}
+      {\color{sage}\large #3\par}
     \end{minipage}
     \vfill
     \hfill\includegraphics[height=1.1cm]{figures/trail_logo_vector.pdf}\hspace*{0.5cm}\vspace*{0.4cm}

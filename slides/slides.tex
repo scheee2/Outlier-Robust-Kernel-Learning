@@ -7,8 +7,7 @@
 %   gives a version with each slide's talking points below it.
 %
 % HOW TO EDIT
-%  * Speaker names: change \speakerA ... \speakerD below. Each part opens
-%    with a green divider slide that names who presents it (hand-off).
+%  * Each part opens with a green divider slide (section break).
 %  * Theme (colors, title bar, callouts): beamerthemeposter.sty
 %  * Plots marked "data/..." read the summary tables in data/, which were
 %    computed from the November result CSVs in the project files.
@@ -20,12 +19,8 @@
 \fi
 \usepackage{beamerthemeposter}
 
-% ---- Speakers (edit here) -------------------------------------------
-\newcommand{\speakerA}{Speaker 1}   % Part I:  problem
-\newcommand{\speakerB}{Speaker 2}   % Part II: reduction and barrier
-\newcommand{\speakerC}{Speaker 3}   % Part III: experiments
-\newcommand{\speakerD}{Speaker 4}   % Part IV: takeaways
-\newcommand{\groupnames}{Eric Scheer \quad\textbullet\quad \textit{[group members]}}
+% ---- Presenter (edit here) ----------------------------------------
+\newcommand{\groupnames}{Eric Scheer}
 
 \title[Outlier-Robust KRR via Random Fourier Features]{Outlier-Robust Kernel Ridge Regression\\ via Random Fourier Features}
 \date{December 2026}
@@ -69,28 +64,28 @@
 \begin{frame}{Roadmap}
   \begin{columns}[t]
   \begin{column}{0.48\textwidth}
-    \begin{callout}[I.\ The problem]{\small\color{golddark}Presented by \speakerA}\par\smallskip
+    \begin{callout}[I.\ The problem]
       Strong contamination, kernel ridge regression, and why one outlier spoils a whole row and column of $K$.
     \end{callout}
-    \begin{callout}[II.\ The reduction and its barrier]{\small\color{golddark}Presented by \speakerB}\par\smallskip
+    \begin{callout}[II.\ The reduction and its barrier]
       Random features $\to$ robust linear regression; the relative-accuracy requirement; why it is infeasible.
     \end{callout}
   \end{column}
   \begin{column}{0.48\textwidth}
-    \begin{callout}[III.\ Experiments]{\small\color{golddark}Presented by \speakerC}\par\smallskip
+    \begin{callout}[III.\ Experiments]
       Synthetic data with a known $f_\star$, white-box attacks, and a pipeline that does beat the baselines.
     \end{callout}
-    \begin{callout}[IV.\ Takeaways and next steps]{\small\color{golddark}Presented by \speakerD}\par\smallskip
+    \begin{callout}[IV.\ Takeaways and next steps]
       What we learned and where the theory goes from here.
     \end{callout}
   \end{column}
   \end{columns}
-  \note{Each part is introduced by a green divider slide naming the presenter. Roughly 5 minutes per part.}
+  \note{Four parts, roughly 5 minutes each.}
 \end{frame}
 
 % =====================================================================
 \section{I. The problem}
-\partslide{Part I}{The problem}{\speakerA}{Robust regression when an adversary controls a fraction of the data}
+\partslide{Part I}{The problem}{Robust regression when an adversary controls a fraction of the data}
 
 % ---------------------------------------------------------------------
 \begin{frame}{Strong $\varepsilon$-contamination model}
@@ -199,7 +194,7 @@
 
 % =====================================================================
 \section{II. The reduction and its barrier}
-\partslide{Part II}{The reduction and its barrier}{\speakerB}{What robust linear regression on random features needs, and why it cannot be had cheaply}
+\partslide{Part II}{The reduction and its barrier}{What robust linear regression on random features needs, and why it cannot be had cheaply}
 
 % ---------------------------------------------------------------------
 \begin{frame}{Proposed pipeline}
@@ -303,7 +298,7 @@
 
 % =====================================================================
 \section{III. Experiments}
-\partslide{Part III}{Experiments}{\speakerC}{Does the theory show up in practice, and what does work?}
+\partslide{Part III}{Experiments}{Does the theory show up in practice, and what does work?}
 
 % ---------------------------------------------------------------------
 \begin{frame}{Experimental setup}
@@ -487,7 +482,7 @@
 
 % =====================================================================
 \section{IV. Takeaways}
-\partslide{Part IV}{Takeaways and next steps}{\speakerD}{What we learned, and where the theory goes from here}
+\partslide{Part IV}{Takeaways and next steps}{What we learned, and where the theory goes from here}
 
 % ---------------------------------------------------------------------
 \begin{frame}{Key takeaways}
