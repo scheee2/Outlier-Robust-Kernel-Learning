@@ -33,31 +33,13 @@
 \begin{frame}[plain]
   \vspace*{0.1cm}
   \begin{columns}[c]
-    \begin{column}{0.17\paperwidth}\centering
-      \includegraphics[width=0.9\linewidth]{figures/rpi_logo_black.pdf}
-    \end{column}
     \begin{column}{0.6\paperwidth}\centering
-      {\color{brand}\scriptsize\bfseries Department of Computer Science, Rensselaer Polytechnic Institute}\par\vspace{0.35cm}
+      {\color{brand}\scriptsize\bfseries CSCI 6220, Fall 2026 }\par\vspace{0.35cm}
       {\color{navy}\Large\bfseries Outlier-Robust Kernel Ridge Regression\\[0.1em] via Random Fourier Features\par}
       \vspace{0.25cm}{\color{gold}\rule{0.9\linewidth}{1.5pt}}\par\vspace{0.2cm}
       {\small\groupnames\par}\vspace{0.1cm}
-      {\small Advisor: Alex Gittens \quad\textbullet\quad CSCI 6220, Fall 2026\par}
-    \end{column}
-    \begin{column}{0.17\paperwidth}\centering
-      \tcbox[colback=brand,colframe=brand,arc=0pt,boxrule=0pt,left=6pt,right=6pt,top=6pt,bottom=6pt]{%
-        \includegraphics[width=0.75\linewidth]{figures/trail_logo_vector.pdf}}
     \end{column}
   \end{columns}
-  \vspace{0.6cm}
-  \begin{center}
-  \begin{minipage}{0.8\paperwidth}
-  \begin{callout}[In one sentence]
-    Random features turn robust kernel regression into robust \emph{linear} regression, but the textbook way of doing
-    that robustly is \key{computationally infeasible}; a ridge-floored, trimmed version is what actually works.
-  \end{callout}
-  \end{minipage}
-  \end{center}
-  \note{Welcome. Introduce the group and the question: can kernel ridge regression be made robust to adversarial outliers in polynomial time?}
 \end{frame}
 
 % =====================================================================
@@ -85,7 +67,7 @@
 
 % =====================================================================
 \section{I. The problem}
-\partslide{Part I}{The problem}{Robust regression when an adversary controls a fraction of the data}
+\partslide{Part I}{Problem Setup}{}
 
 % ---------------------------------------------------------------------
 \begin{frame}{Strong $\varepsilon$-contamination model}
