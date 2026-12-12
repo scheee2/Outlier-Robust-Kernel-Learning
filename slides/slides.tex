@@ -1,0 +1,621 @@
+% =====================================================================
+% 20-minute talk: Outlier-Robust Kernel Ridge Regression via RFF
+% 16:9 Beamer, styled after the poster (poster/template/poster.tex).
+%
+% Compile:  latexmk -pdf slides      (or pdflatex slides, twice)
+% Speaker notes: pdflatex -jobname=slides_notes "\def\withnotes{}\input{slides}"
+%   gives a version with each slide's talking points below it.
+%
+% HOW TO EDIT
+%  * Each part opens with a green divider slide (section break).
+%  * Theme (colors, title bar, callouts): beamerthemeposter.sty
+%  * Plots marked "data/..." read the summary tables in data/, which were
+%    computed from the November result CSVs in the project files.
+% =====================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\ifdefined\withnotes
+  \usepackage{pgfpages}
+  \setbeameroption{show notes on second screen=bottom}
+\fi
+\usepackage{beamerthemeposter}
+
+% ---- Presenter (edit here) ----------------------------------------
+\newcommand{\groupnames}{Eric Scheer}
+
+\title[Outlier-Robust KRR via Random Fourier Features]{Outlier-Robust Kernel Ridge Regression\\ via Random Fourier Features}
+\date{December 2026}
+
+\begin{document}
+
+% =====================================================================
+% TITLE (poster header)
+% =====================================================================
+\begin{frame}[plain]
+  \vspace*{0.1cm}
+  \begin{columns}[c]
+    \begin{column}{0.6\paperwidth}\centering
+      {\color{brand}\scriptsize\bfseries CSCI 6220, Fall 2026 }\par\vspace{0.35cm}
+      {\color{navy}\Large\bfseries Outlier-Robust Kernel Ridge Regression\\[0.1em] via Random Fourier Features\par}
+      \vspace{0.25cm}{\color{gold}\rule{0.9\linewidth}{1.5pt}}\par\vspace{0.2cm}
+      {\small\groupnames\par}\vspace{0.1cm}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Roadmap}
+  \begin{columns}[t]
+  \begin{column}{0.48\textwidth}
+    \begin{callout}[I.\ The problem]
+      Strong contamination, kernel ridge regression, and why one outlier spoils a whole row and column of $K$.
+    \end{callout}
+    \begin{callout}[II.\ The reduction and its barrier]
+      Random features $\to$ robust linear regression; the relative-accuracy requirement; why it is infeasible.
+    \end{callout}
+  \end{column}
+  \begin{column}{0.48\textwidth}
+    \begin{callout}[III.\ Experiments]
+      Synthetic data with a known $f_\star$, white-box attacks, and a pipeline that does beat the baselines.
+    \end{callout}
+    \begin{callout}[IV.\ Takeaways and next steps]
+      What we learned and where the theory goes from here.
+    \end{callout}
+  \end{column}
+  \end{columns}
+  \note{Four parts, roughly 5 minutes each.}
+\end{frame}
+
+% =====================================================================
+\section{I. The problem}
+\partslide{Part I}{Problem Setup}{}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Strong $\varepsilon$-contamination model}
+  \begin{columns}[c]
+  \begin{column}{0.53\textwidth}
+    \begin{callout}[Definition]
+      Draw $(\mathbf{x}_i,y_i)\stackrel{\text{iid}}{\sim}\mathcal{D}$, $i=1,\dots,n$, with
+      \[ y_i = f_\star(\mathbf{x}_i)+\xi_i,\qquad \mathbb{E}[\xi_i\mid\mathbf{x}_i]=0. \]
+      An adversary \key{inspects the whole sample} and replaces up to $\varepsilon n$ pairs arbitrarily, $0\le\varepsilon<1/2$.
+    \end{callout}
+    \begin{itemize}
+      \item \textbf{Adaptive:} the adversary sees every sample \emph{before} choosing what to replace.
+      \item \textbf{Full-pair:} corruptions can hit the inputs $\mathbf{x}_i$, the labels $y_i$, or both.
+      \item \textbf{Goal:} error that scales with $\varepsilon$, not with how large the corruptions are.
+    \end{itemize}
+  \end{column}
+  \begin{column}{0.44\textwidth}\centering
+    % Same figure as the poster (generated from experiments/demo.ipynb: seed 0, n=25, eps=0.2, label flips)
+\begin{tikzpicture}
+\begin{axis}[label style={font=\small},width=\linewidth,height=5.2cm,
+  xmin=-0.04,xmax=1.04,ymin=-2.02,ymax=2.02,
+  axis lines=left,axis line style={navy,line width=0.37pt},
+  xtick=\empty,ytick=\empty,xlabel={$x$},ylabel={$y$},
+  legend style={at={(0.5,1.02)},anchor=south,draw=none,font=\tiny,legend columns=2,
+    /tikz/every even column/.append style={column sep=0.4em}},
+  legend cell align=left]
+  \addplot[golddark,densely dotted,line width=0.30pt,forget plot] coordinates {(0.7917,-1.2222) (0.7917,1.2222)};
+  \addplot[golddark,densely dotted,line width=0.30pt,forget plot] coordinates {(0.2500,1.2850) (0.2500,-1.2850)};
+  \addplot[golddark,densely dotted,line width=0.30pt,forget plot] coordinates {(0.1250,1.3794) (0.1250,-1.3794)};
+  \addplot[golddark,densely dotted,line width=0.30pt,forget plot] coordinates {(0.1667,1.4263) (0.1667,-1.4263)};
+  \addplot[golddark,densely dotted,line width=0.30pt,forget plot] coordinates {(0.8333,-1.6319) (0.8333,1.6319)};
+  \addplot[only marks,mark=*,mark size=1.83pt,color={rgb,255:red,131;green,148;blue,142}] coordinates {(0.0000,0.5292) (0.0417,0.3789) (0.0833,0.7936) (0.2083,0.6727) (0.2917,0.9205) (0.3333,0.8351) (0.3750,0.8303) (0.4167,0.5432) (0.4583,0.6951) (0.5000,0.2283) (0.5417,-0.2223) (0.5833,-0.3668) (0.6250,-0.6070) (0.6667,-0.4178) (0.7083,-1.0275) (0.7500,-0.9061) (0.8750,-0.5110) (0.9167,-0.2407) (0.9583,-0.4815) (1.0000,0.6809)};
+  \addlegendentry{unchanged samples}
+  \addplot[only marks,mark=*,mark size=1.83pt,draw=brand,fill=white,line width=0.61pt] coordinates {(0.7917,-1.2222) (0.2500,1.2850) (0.1250,1.3794) (0.1667,1.4263) (0.8333,-1.6319)};
+  \addlegendentry{pre-corrupted samples}
+  \addplot[only marks,mark=*,mark size=2.13pt,draw=golddark,fill=gold,line width=0.46pt] coordinates {(0.7917,1.2222) (0.2500,-1.2850) (0.1250,-1.3794) (0.1667,-1.4263) (0.8333,1.6319)};
+  \addlegendentry{corrupted samples}
+  \addplot[navy,line width=0.76pt,dashed] coordinates {(0.0000,0.0000) (0.0100,0.0628) (0.0200,0.1253) (0.0300,0.1874) (0.0400,0.2487) (0.0500,0.3090) (0.0600,0.3681) (0.0700,0.4258) (0.0800,0.4818) (0.0900,0.5358) (0.1000,0.5878) (0.1100,0.6374) (0.1200,0.6845) (0.1300,0.7290) (0.1400,0.7705) (0.1500,0.8090) (0.1600,0.8443) (0.1700,0.8763) (0.1800,0.9048) (0.1900,0.9298) (0.2000,0.9511) (0.2100,0.9686) (0.2200,0.9823) (0.2300,0.9921) (0.2400,0.9980) (0.2500,1.0000) (0.2600,0.9980) (0.2700,0.9921) (0.2800,0.9823) (0.2900,0.9686) (0.3000,0.9511) (0.3100,0.9298) (0.3200,0.9048) (0.3300,0.8763) (0.3400,0.8443) (0.3500,0.8090) (0.3600,0.7705) (0.3700,0.7290) (0.3800,0.6845) (0.3900,0.6374) (0.4000,0.5878) (0.4100,0.5358) (0.4200,0.4818) (0.4300,0.4258) (0.4400,0.3681) (0.4500,0.3090) (0.4600,0.2487) (0.4700,0.1874) (0.4800,0.1253) (0.4900,0.0628) (0.5000,0.0000) (0.5100,-0.0628) (0.5200,-0.1253) (0.5300,-0.1874) (0.5400,-0.2487) (0.5500,-0.3090) (0.5600,-0.3681) (0.5700,-0.4258) (0.5800,-0.4818) (0.5900,-0.5358) (0.6000,-0.5878) (0.6100,-0.6374) (0.6200,-0.6845) (0.6300,-0.7290) (0.6400,-0.7705) (0.6500,-0.8090) (0.6600,-0.8443) (0.6700,-0.8763) (0.6800,-0.9048) (0.6900,-0.9298) (0.7000,-0.9511) (0.7100,-0.9686) (0.7200,-0.9823) (0.7300,-0.9921) (0.7400,-0.9980) (0.7500,-1.0000) (0.7600,-0.9980) (0.7700,-0.9921) (0.7800,-0.9823) (0.7900,-0.9686) (0.8000,-0.9511) (0.8100,-0.9298) (0.8200,-0.9048) (0.8300,-0.8763) (0.8400,-0.8443) (0.8500,-0.8090) (0.8600,-0.7705) (0.8700,-0.7290) (0.8800,-0.6845) (0.8900,-0.6374) (0.9000,-0.5878) (0.9100,-0.5358) (0.9200,-0.4818) (0.9300,-0.4258) (0.9400,-0.3681) (0.9500,-0.3090) (0.9600,-0.2487) (0.9700,-0.1874) (0.9800,-0.1253) (0.9900,-0.0628) (1.0000,-0.0000)};
+  \addlegendentry{true $f_\star$}
+  \addplot[accent,line width=0.76pt] coordinates {(0.0000,0.2599) (0.0100,0.3644) (0.0200,0.4623) (0.0300,0.5536) (0.0400,0.6385) (0.0500,0.7171) (0.0600,0.7897) (0.0700,0.8563) (0.0800,0.9171) (0.0900,0.9722) (0.1000,1.0217) (0.1100,1.0659) (0.1200,1.1048) (0.1300,1.1385) (0.1400,1.1673) (0.1500,1.1912) (0.1600,1.2104) (0.1700,1.2250) (0.1800,1.2352) (0.1900,1.2411) (0.2000,1.2429) (0.2100,1.2407) (0.2200,1.2346) (0.2300,1.2247) (0.2400,1.2113) (0.2500,1.1944) (0.2600,1.1742) (0.2700,1.1509) (0.2800,1.1245) (0.2900,1.0952) (0.3000,1.0632) (0.3100,1.0285) (0.3200,0.9914) (0.3300,0.9520) (0.3400,0.9103) (0.3500,0.8666) (0.3600,0.8210) (0.3700,0.7737) (0.3800,0.7247) (0.3900,0.6741) (0.4000,0.6223) (0.4100,0.5692) (0.4200,0.5151) (0.4300,0.4600) (0.4400,0.4041) (0.4500,0.3476) (0.4600,0.2905) (0.4700,0.2331) (0.4800,0.1754) (0.4900,0.1177) (0.5000,0.0600) (0.5100,0.0024) (0.5200,-0.0548) (0.5300,-0.1115) (0.5400,-0.1677) (0.5500,-0.2231) (0.5600,-0.2776) (0.5700,-0.3311) (0.5800,-0.3834) (0.5900,-0.4345) (0.6000,-0.4841) (0.6100,-0.5321) (0.6200,-0.5784) (0.6300,-0.6228) (0.6400,-0.6653) (0.6500,-0.7056) (0.6600,-0.7436) (0.6700,-0.7792) (0.6800,-0.8122) (0.6900,-0.8426) (0.7000,-0.8701) (0.7100,-0.8946) (0.7200,-0.9160) (0.7300,-0.9342) (0.7400,-0.9489) (0.7500,-0.9602) (0.7600,-0.9677) (0.7700,-0.9714) (0.7800,-0.9712) (0.7900,-0.9669) (0.8000,-0.9583) (0.8100,-0.9454) (0.8200,-0.9279) (0.8300,-0.9058) (0.8400,-0.8789) (0.8500,-0.8471) (0.8600,-0.8102) (0.8700,-0.7681) (0.8800,-0.7206) (0.8900,-0.6677) (0.9000,-0.6091) (0.9100,-0.5447) (0.9200,-0.4744) (0.9300,-0.3981) (0.9400,-0.3155) (0.9500,-0.2267) (0.9600,-0.1314) (0.9700,-0.0294) (0.9800,0.0793) (0.9900,0.1948) (1.0000,0.3174)};
+  \addlegendentry{fit (clean)}
+  \addplot[golddark,line width=0.91pt] coordinates {(0.0000,0.0418) (0.0100,0.0483) (0.0200,0.0544) (0.0300,0.0600) (0.0400,0.0651) (0.0500,0.0698) (0.0600,0.0740) (0.0700,0.0778) (0.0800,0.0812) (0.0900,0.0842) (0.1000,0.0868) (0.1100,0.0890) (0.1200,0.0908) (0.1300,0.0923) (0.1400,0.0934) (0.1500,0.0942) (0.1600,0.0947) (0.1700,0.0949) (0.1800,0.0947) (0.1900,0.0943) (0.2000,0.0936) (0.2100,0.0927) (0.2200,0.0915) (0.2300,0.0900) (0.2400,0.0883) (0.2500,0.0864) (0.2600,0.0843) (0.2700,0.0821) (0.2800,0.0796) (0.2900,0.0769) (0.3000,0.0741) (0.3100,0.0712) (0.3200,0.0681) (0.3300,0.0649) (0.3400,0.0616) (0.3500,0.0582) (0.3600,0.0547) (0.3700,0.0511) (0.3800,0.0475) (0.3900,0.0438) (0.4000,0.0401) (0.4100,0.0363) (0.4200,0.0326) (0.4300,0.0288) (0.4400,0.0250) (0.4500,0.0213) (0.4600,0.0176) (0.4700,0.0139) (0.4800,0.0103) (0.4900,0.0067) (0.5000,0.0032) (0.5100,-0.0002) (0.5200,-0.0035) (0.5300,-0.0066) (0.5400,-0.0097) (0.5500,-0.0126) (0.5600,-0.0154) (0.5700,-0.0180) (0.5800,-0.0204) (0.5900,-0.0226) (0.6000,-0.0247) (0.6100,-0.0265) (0.6200,-0.0282) (0.6300,-0.0296) (0.6400,-0.0307) (0.6500,-0.0316) (0.6600,-0.0323) (0.6700,-0.0326) (0.6800,-0.0327) (0.6900,-0.0324) (0.7000,-0.0319) (0.7100,-0.0310) (0.7200,-0.0298) (0.7300,-0.0283) (0.7400,-0.0263) (0.7500,-0.0241) (0.7600,-0.0214) (0.7700,-0.0183) (0.7800,-0.0148) (0.7900,-0.0110) (0.8000,-0.0066) (0.8100,-0.0019) (0.8200,0.0034) (0.8300,0.0090) (0.8400,0.0152) (0.8500,0.0219) (0.8600,0.0290) (0.8700,0.0367) (0.8800,0.0449) (0.8900,0.0536) (0.9000,0.0629) (0.9100,0.0727) (0.9200,0.0831) (0.9300,0.0941) (0.9400,0.1057) (0.9500,0.1179) (0.9600,0.1307) (0.9700,0.1442) (0.9800,0.1583) (0.9900,0.1730) (1.0000,0.1884)};
+  \addlegendentry{fit (corrupted)}
+\end{axis}
+\end{tikzpicture}\par\smallskip
+    {\small A few well-placed points drag an ordinary fit far from $f_\star$.}
+  \end{column}
+  \end{columns}
+  \note{Define the contamination model. Emphasize adaptivity: the adversary sees the data. Point at the figure: five flipped labels pull the whole fit toward zero.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Kernel ridge regression and why it is fragile}
+  \begin{columns}[c]
+  \begin{column}{0.56\textwidth}
+    Kernel $k$, e.g.\ Gaussian $k(\mathbf{x},\mathbf{x}')=e^{-\|\mathbf{x}-\mathbf{x}'\|^2/(2\sigma^2)}$:
+    \begin{align*}
+      \widehat{\bm\alpha}&=\arg\min_{\bm\alpha\in\mathbb{R}^n}\ \|K\bm\alpha-\mathbf{y}\|_2^2+\lambda\,\bm\alpha^\top K\bm\alpha,\\
+      \widehat f(\mathbf{x})&=\textstyle\sum_{i=1}^n\widehat\alpha_i\,k(\mathbf{x}_i,\mathbf{x}).
+    \end{align*}
+    \begin{itemize}
+      \item \textbf{Why it matters:} KRR is a standard nonparametric tool and real data has poisoned or faulty points;
+            robust \emph{linear} regression has poly-time guarantees, robust \emph{kernel} regression does not. One outlier can move $\widehat f$ arbitrarily far.
+    \end{itemize}
+    \sub{Research question}
+    Can robust KRR be solved in \key{polynomial time} with a guarantee, by \emph{reduction to robust linear regression on random features}?
+  \end{column}
+  \begin{column}{0.4\textwidth}\centering
+    \begin{tikzpicture}[scale=0.42]
+      \draw[step=0.5,brand!25,line width=0.5pt] (0,0) grid (6,6);
+      \fill[gold!80] (2,0) rectangle (2.5,6);
+      \fill[gold!80] (0,3.5) rectangle (6,4);
+      \draw[navy,line width=1.2pt] (0,0) rectangle (6,6);
+      \node[navy,font=\small] at (3,6.6) {$n$};
+      \node[navy,font=\small] at (-0.6,3) {$n$};
+      \node[navy] at (3,-0.8) {$K_{ij}=k(\mathbf{x}_i,\mathbf{x}_j)$};
+    \end{tikzpicture}\par\smallskip
+    {\small One corrupted $\mathbf{x}_i$ corrupts \key{row and column $i$} of $K$: clean and corrupted points are coupled and hard to separate.}
+  \end{column}
+  \end{columns}
+  \note{KRR in one equation. The key picture: in the kernel matrix, one bad input touches n entries in its row and n in its column, so robust linear regression tools do not apply directly.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Random Fourier feature reduction}
+  \begin{columns}[c]
+  \begin{column}{0.62\textwidth}
+    \textbf{Bochner's theorem.} A shift-invariant kernel is an expectation over random frequencies, so with
+    $\bm\omega_j\sim p$ and $b_j\sim\mathrm{Unif}[0,2\pi]$,
+    \[
+      \bm\phi(\mathbf{x})=\sqrt{\tfrac{2}{D}}\big[\cos(\bm\omega_j^\top\mathbf{x}+b_j)\big]_{j=1}^{D},
+      \qquad K\approx\Phi\Phi^\top \quad\text{[Rahimi \& Recht 2007]}.
+    \]
+    \textbf{KRR becomes ridge regression in $\mathbb{R}^D$:}
+    \[
+      \widehat{\bm\beta}=(\Phi^\top\Phi+n\lambda I)^{-1}\Phi^\top\mathbf{y},\qquad \widehat f(\mathbf{x})=\widehat{\bm\beta}^\top\bm\phi(\mathbf{x}).
+    \]
+    \begin{takeaway}
+      A corrupted sample now corrupts \key{only its own row} of $\Phi$: this is robust \emph{linear} regression, where tools exist.
+    \end{takeaway}
+    \smallskip
+    \textbf{How many features?} Optimal KRR rates need $D\gtrsim\sqrt{n}\log n$ [Rudi \& Rosasco 2017].
+  \end{column}
+  \begin{column}{0.33\textwidth}\centering
+    \begin{tikzpicture}[scale=0.42]
+      \draw[step=0.5,brand!25,line width=0.5pt] (0,0) grid (3,6);
+      \fill[gold!80] (0,3.5) rectangle (3,4);
+      \draw[navy,line width=1.2pt] (0,0) rectangle (3,6);
+      \node[navy,font=\small] at (1.5,6.6) {$D$};
+      \node[navy,font=\small] at (-0.6,3) {$n$};
+      \node[navy] at (1.5,-0.8) {$\Phi\in\mathbb{R}^{n\times D}$};
+    \end{tikzpicture}\par\smallskip
+    {\small Corrupted $\mathbf{x}_4$ spoils only row 4 of $\Phi$.}
+  \end{column}
+  \end{columns}
+  \note{Random features linearize the kernel. Now an outlier is one bad row, which is exactly the setting of robust linear regression. Remember the number D >~ sqrt(n) log n; it comes back in Part II.}
+\end{frame}
+
+% =====================================================================
+\section{II. The reduction and its barrier}
+\partslide{Part II}{The reduction and its barrier}{What robust linear regression on random features needs, and why it cannot be had cheaply}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Proposed pipeline}
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw=navy,line width=0.8pt,fill=lightbg,minimum height=0.75cm,align=center,font=\small,inner sep=4pt},
+      outbox/.style={box,fill=gold!20,draw=golddark},
+      arr/.style={-{Stealth[length=2.2mm]},navy,line width=0.8pt},
+      lab/.style={font=\scriptsize,bodytext}]
+    \node[box,minimum width=4.2cm] (data) at (0,0) {$\varepsilon$-corrupted data $(\mathbf{x}_i,y_i)$};
+    \node[box,minimum width=4.2cm] (rff) at (0,-1.3) {RFF features $\bm\phi(\mathbf{x}_i)\in\mathbb{R}^D$};
+    \node[box,minimum width=4.2cm] (sig) at (-3.6,-2.8) {Robustly estimate $\widetilde\Sigma\approx\Sigma=\mathrm{Cov}(\bm\phi)$};
+    \node[box,minimum width=4.2cm] (filt) at (3.6,-2.8) {Covariate filtering with $\widetilde\Sigma$ [Dong et al.\ 2019]};
+    \node[box,minimum width=4.2cm] (itgd) at (3.6,-4.1) {Iterative hard thresholding GD [Rathnashyam \& Gittens]};
+    \node[outbox,minimum width=4.2cm] (f) at (0,-5.4) {Learned $\widehat f(\mathbf{x})=\widehat{\bm\beta}^\top\bm\phi(\mathbf{x})$};
+    \draw[arr] (data) -- node[right,lab]{$\bm\phi$} (rff);
+    \draw[arr] (rff.south) |- ++(0,-0.35) -| node[pos=0.25,above,lab]{half $A$} (sig.north);
+    \draw[arr] (rff.south) |- ++(0,-0.35) -| node[pos=0.25,above,lab]{half $B$} (filt.north);
+    \draw[arr,golddark] (sig) -- node[above,lab]{$\widetilde\Sigma$} (filt);
+    \draw[arr] (filt) -- node[right,lab]{weights} (itgd);
+    \draw[arr] (itgd.south) |- node[pos=0.25,right,lab]{$\widehat{\bm\beta}$} (f.east);
+  \end{tikzpicture}
+  \par\medskip
+  {\small Sample splitting decouples the covariance estimate (half $A$) from the regression (half $B$).}
+  \note{Walk through the boxes. The regression step whitens features with Sigma, which is unknown, so we estimate it on a separate half of the data.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Intuition: what each step does}
+  \begin{columns}[t]
+  \begin{column}{0.48\textwidth}
+    \begin{enumerate}
+      \item \textbf{Whiten.} Map $\bm\phi\mapsto\widetilde\Sigma^{-1/2}\bm\phi$ so clean features look isotropic:
+            every direction has variance about 1.
+      \item \textbf{Filter covariates.} Outliers that move the fit must stick out in \emph{some} direction. After
+            whitening, that shows up as a direction with variance $\gg1$; down-weight the points that are large along it.
+      \item \textbf{Trim residuals.} Fit by gradient descent, but each step keeps only the $(1-\varepsilon)n$ points with the
+            smallest residuals, so label outliers stop pulling on the fit.
+    \end{enumerate}
+  \end{column}
+  \begin{column}{0.48\textwidth}
+    \begin{callout}[Why $\widetilde\Sigma$ must be relatively accurate]
+      If a direction has true variance $\lambda_j$ and the estimate is off by an additive $\delta\gg\lambda_j$, whitening
+      rescales it by $1/\sqrt{\delta}$ instead of $1/\sqrt{\lambda_j}$: the filter \key{cannot see} outliers hiding there,
+      and the fit can move freely along it.
+    \end{callout}
+    \smallskip
+    {\small The \texttt{lowvar} and \texttt{band} attacks in Part III aim exactly at these directions.}
+  \end{column}
+  \end{columns}
+  \note{Give the intuition before the theory. Whitening makes "unusual" mean the same thing in every direction; the filter catches covariate outliers; trimming catches label outliers. Everything depends on whitening being right in every direction, including tiny ones.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{The relative accuracy requirement}
+  The robust regression step whitens features with $\Sigma=\mathrm{Cov}(\bm\phi)$, which is unknown, so it must be estimated robustly.
+  \begin{callout}[Requirement: relative accuracy (Mahalanobis norm)]
+    \centering $\big\|\Sigma^{-1/2}(\Sigma-\widetilde\Sigma)\Sigma^{-1/2}\big\|_2\ \lesssim\ \varepsilon\log(1/\varepsilon)$
+  \end{callout}
+  \medskip
+  RFF covariances have many \key{tiny eigenvalues}. An additive error $\varepsilon\|\Sigma\|_2$ is harmless in large
+  directions but \key{destroys whitening} in directions with eigenvalue $\ll\varepsilon\|\Sigma\|_2$.
+  \par\medskip
+  \includegraphics[width=\linewidth]{figures/rff_cov_spectrum.pdf}
+  \note{Relative accuracy means every direction, including the tiny ones, is estimated to a constant factor. The plot: with D = 5000 features, 99.5 percent of eigenvalues are below epsilon times the top one.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Main result: the reduction is infeasible}
+  \begin{columns}[c]
+  \begin{column}{0.5\textwidth}
+    \begin{callout}[Proposition (infeasibility)]
+      For relative error $\delta\lesssim\varepsilon\log(1/\varepsilon)$, all known polynomial-time robust covariance
+      estimators with $n/2$ samples require
+      \[ D\ \lesssim\ \varepsilon\sqrt{n/2}. \]
+      Optimal-rate clean RFF needs $D\gtrsim\sqrt{n/2}\,\log(n/2)$.
+      Up to constants and logs, both hold only if $\log(n/2)\lesssim\varepsilon$, which \key{fails for all large $n$}.
+    \end{callout}
+    \small Iterative thresholding adds $D\lesssim n\varepsilon^2$, i.e.\ $n\gtrsim\varepsilon^{-4}\log^2(1/\varepsilon)$ with optimal-rate RFF.
+  \end{column}
+  \begin{column}{0.47\textwidth}\centering
+    \begin{tikzpicture}
+    \begin{loglogaxis}[width=\linewidth,height=5.6cm,
+      xlabel={sample size $n$},ylabel={features $D$},
+      xmin=1e2,xmax=1e8,ymin=1,ymax=1e6,
+      grid=major,grid style={brand!12},
+      axis line style={navy},tick style={navy},
+      tick label style={font=\scriptsize},label style={font=\small},
+      legend pos=north west,legend cell align=left,
+      legend style={draw=none,fill=white,fill opacity=0.85,text opacity=1,font=\scriptsize}]
+      \addplot[name path=need,domain=1e2:1e8,samples=60,golddark,line width=1.6pt]{sqrt(x)*ln(x)};
+      \addlegendentry{RFF needs $D\gtrsim\sqrt{n}\log n$}
+      \addplot[name path=cap,domain=1e2:1e8,samples=60,brand,line width=1.6pt,dashed]{0.5*sqrt(x/2)};
+      \addlegendentry{covariance allows $D\le\delta\sqrt{n/2}$}
+      \addplot[gold!30] fill between[of=need and cap];
+      \node[navy,font=\bfseries\scriptsize] at (axis cs:2e5,1.6e3) {gap: no feasible $D$};
+    \end{loglogaxis}
+    \end{tikzpicture}
+  \end{column}
+  \end{columns}
+  \note{This is the headline theory result. The two requirements on D pull in opposite directions; on a log-log plot they are parallel lines with a log factor gap that never closes. Delta = 0.5 in the plot.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{What is possible}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{@{}Xcccc@{}}
+    \toprule
+    \textbf{Covariance estimator} & \textbf{Samples} & \textbf{Error} & \textbf{Poly-time?} \\
+    \midrule
+    Filtering [Cheng et al.\ 2019] & $D^2/\varepsilon^2$ & relative & \textcolor{accent}{\textbf{yes}} \\
+    Matrix depth [Chen, Gao, Ren 2018] & $D/\varepsilon^2$ & relative & \textcolor{golddark}{\textbf{no}} \\
+    Dimension-free [Abdalla \& Zhivotovskiy 2024] & $r(\Sigma)/\varepsilon^2$ & additive & \textcolor{grayline}{\textbf{unknown}} \\
+    Information-theoretic lower bound & $D/\varepsilon^2$ & any & N/A \\
+    \bottomrule
+  \end{tabularx}
+  \bigskip
+  \begin{takeaway}
+    The limit is \key{computational}, not statistical: about $D/\varepsilon^2$ samples suffice in principle.
+    A polynomial-time relative-error estimator using $n\gtrsim D/\varepsilon^2$ samples would make the pipeline feasible
+    once $n$ is also large enough for ITGD.
+  \end{takeaway}
+  \smallskip
+  {\small Statistical-query lower bounds suggest efficient algorithms need about $D^2$ samples [Diakonikolas, Kane, Stewart 2017].}
+  \note{Matrix depth gets the right sample count but is not efficiently computable. The fast filter is efficient but needs D squared. So the gap is between statistics and computation. This motivates Part III: avoid needing relative accuracy at all.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Guarantees and their assumptions}
+  \renewcommand{\arraystretch}{1.08}\small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}@{}}
+    \toprule
+    \textbf{Statement} & \textbf{Guarantee} & \textbf{Assumptions} \\
+    \midrule
+    RFF ridge [Rudi \& Rosasco] & Optimal KRR rate with $D\gtrsim\sqrt n\log n$, $\lambda\asymp1/\sqrt n$ & clean data, bounded kernel, source condition on $f_\star$ \\
+    Robust regression [Rathnashyam \& Gittens] & Error controlled in terms of $\varepsilon$ under strong contamination & sub-Gaussian covariates with \emph{known} $\Sigma$, Gaussian noise \\
+    Infeasibility (ours) & No $D$ meets both requirements for large $n$ & known poly-time estimators; up to constants and logs; SQ evidence for the $D^2$ cost \\
+    Relative rate (ours) & $\|\Sigma^{-1/2}\widehat\Sigma\Sigma^{-1/2}-I\|^2\lesssim\max(D/n,\varepsilon^2)$, optimal & Gaussian features, Huber contamination; matrix depth (not poly-time) \\
+    Ridge floor (ours) & relative error $\le\delta/\lambda_w$ in the floored geometry & bounded features $\|\bm\phi\|^2\le2$; deterministic \\
+    \bottomrule
+  \end{tabularx}
+  \par\smallskip
+  {\small\textbf{Proof idea (relative rate):} matrix depth is \key{affine equivariant}, so in the analysis whiten the data by $\Sigma^{-1/2}$ and apply the known operator-norm bound at $\Sigma=I$ [Chen, Gao, Ren 2018].}
+  \note{What is proven and under what assumptions. The first two are prior work we build on; the last three are ours. Note what is missing: an end-to-end guarantee for the floored pipeline, which is the open question in Part IV.}
+\end{frame}
+
+% =====================================================================
+\section{III. Experiments}
+\partslide{Part III}{Experiments}{Does the theory show up in practice, and what does work?}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Experimental setup}
+  \begin{columns}[t]
+  \begin{column}{0.5\textwidth}
+    \sub{Data with a known target}
+    \begin{itemize}
+      \item $\mathbf{x}_i\sim\mathcal{N}(0,I_{10})$, $y_i=f_\star(\mathbf{x}_i)+\xi_i$, $\xi_i\sim\mathcal{N}(0,0.3^2)$.
+      \item $f_\star$ built from the \textbf{exact eigensystem} of the Gaussian kernel (Hermite functions), so the error
+            $\|\widehat f-f_\star\|_{L^2}$ is computed exactly.
+      \item Error reported as RMSE$/\mathrm{std}(f_\star)$; 1 = best constant predictor.
+      \item $n=2000$ (main sweeps) and $10^4$; $D\approx\sqrt n\log n$ and larger; 3 to 5 trials.
+    \end{itemize}
+  \end{column}
+  \begin{column}{0.46\textwidth}
+    \sub{Attacks (replace whole pairs in input space)}
+    \begin{itemize}
+      \item \textbf{Oblivious:} label flip, tight cluster, far tail, gross.
+      \item \textbf{lowvar (white-box):} inputs whose features stick out along $\Sigma$'s \key{smallest} eigenvector.
+      \item \textbf{band (white-box):} ordinary-looking inputs pushed along directions the pipeline's whitening cannot see; extra residual $\le 5s$ or $10s$.
+      \item \textbf{Held out:} tail, cluster, band10, band-spread, random-shift are never used to tune.
+    \end{itemize}
+  \end{column}
+  \end{columns}
+  \note{Because f star is built in the kernel's eigenbasis we know the true error exactly, not just a test-set estimate. The white-box attacks know the feature map and target the weak spots of the pipeline.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{First attempt: the textbook pipeline loses}
+  {\small $n=10^4$, $D=\lceil\sqrt n\log n\rceil=922$, \texttt{lowvar} attack, mean $\pm1$ std over 5 draws.}
+  \par\smallskip
+  \includegraphics[width=\linewidth]{figures/itgd_n1e4_D922.pdf}
+  \par\smallskip
+  \begin{itemize}
+    \item ITGD with robust, sample and even the \key{true} $\Sigma$ are about the same, and all \key{worse than nonrobust RFF}.
+    \item Exactly as the barrier predicts: at this $n$ the robust steps do not have enough data for the $D$ that RFF needs.
+  \end{itemize}
+  \note{This is the experiment from the poster. Even giving ITGD the true covariance does not help, so the issue is not only covariance estimation: the whitening by full Sigma inverse square root amplifies the tiny directions.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{The fix: a whitening floor}
+  \begin{columns}[c]
+  \begin{column}{0.52\textwidth}
+    For bounded features ($\|\bm\phi\|^2\le2$) the plain sample covariance has small \emph{additive} error,
+    $\|\widehat\Sigma-\Sigma\|\lesssim\delta=c_0\varepsilon+2/\sqrt{n_A}$, with no dependence on $D$.
+    \begin{callout}[Ridge floor]
+      Whiten with $\widehat\Sigma+\lambda_wI$, $\lambda_w\gtrsim\delta$. Then
+      \[\big\|(\Sigma+\lambda_wI)^{-1/2}(\widehat\Sigma-\Sigma)(\Sigma+\lambda_wI)^{-1/2}\big\|\le\delta/\lambda_w,\]
+      a \key{constant relative error} in the ridge geometry.
+    \end{callout}
+    \small Decoupled: whiten at $\lambda_w$, but penalize the regression only at the clean-CV $\lambda_{\rm KRR}$.
+  \end{column}
+  \begin{column}{0.44\textwidth}
+    \centering{\small Band attack, $\varepsilon=0.1$, $n=2000$, $D=340$}\par\smallskip
+    \renewcommand{\arraystretch}{1.1}\small
+    \begin{tabular}{@{}lc@{}}
+      \toprule
+      \textbf{Estimator} & \textbf{RMSE/std} \\
+      \midrule
+      corrupted KRR & 0.307 \\
+      nonrobust RFF & 0.352 \\
+      no floor, $\lambda_w=\lambda_{\rm KRR}$ & 0.508 \\
+      floor $\lambda_w=10\,\lambda_{\rm KRR}$ & 0.201 \\
+      floor $\lambda_w=50\,\lambda_{\rm KRR}$ & \textbf{0.180} \\
+      \quad same with \emph{true} $\Sigma$ & 0.178 \\
+      \midrule
+      oracle clean RFF & 0.141 \\
+      \bottomrule
+    \end{tabular}
+    \par\smallskip{\scriptsize mean over 5 trials}
+  \end{column}
+  \end{columns}
+  \note{Key November idea: stop asking for relative accuracy in every direction. Put a floor under the eigenvalues before whitening. With the floor, the sample covariance is as good as the true one (0.180 vs 0.178), and the pipeline beats both baselines.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Attack-agnostic evaluation}
+  \begin{columns}[c]
+  \begin{column}{0.56\textwidth}\centering
+    \begin{tikzpicture}
+    \begin{axis}[width=\linewidth,height=5.0cm,
+      xlabel={corruption fraction $\varepsilon$},ylabel={worst-case RMSE$/$std$(f_\star)$},
+      xmin=-0.005,xmax=0.205,ymin=0,ymax=0.65,xtick={0,0.05,0.1,0.15,0.2},
+      xticklabel style={/pgf/number format/fixed},
+      grid=major,grid style={brand!12},axis line style={navy},tick style={navy},
+      tick label style={font=\scriptsize},label style={font=\small},
+      legend columns=2,legend cell align=left,
+      legend style={at={(0.5,1.03)},anchor=south,draw=none,font=\scriptsize,/tikz/every even column/.append style={column sep=6pt}}]
+      \addplot[gold,line width=1.4pt,mark=triangle*] table[x=eps,y=nonrobust_RFF]{data/agnostic_D1360.dat};
+      \addlegendentry{nonrobust RFF}
+      \addplot[grayline,line width=1.4pt,dashdotted,mark=square*,mark size=1.5pt] table[x=eps,y=corrupted_KRR]{data/agnostic_D1360.dat};
+      \addlegendentry{corrupted KRR}
+      \addplot[accent,line width=1.8pt,mark=diamond*,mark size=2.5pt] table[x=eps,y=robust_kappa0.1]{data/agnostic_D1360.dat};
+      \addlegendentry{robust pipeline (ours)}
+      \addplot[navy,line width=1.4pt,dashed,mark=o] table[x=eps,y=oracle_clean_RFF]{data/agnostic_D1360.dat};
+      \addlegendentry{oracle clean RFF}
+    \end{axis}
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{0.4\textwidth}
+    {\small Each line is the \key{worst of 5 held-out attacks} at each $\varepsilon$; $n=2000$, $D=1360$, 5 trials.}
+    \begin{itemize}
+      \item All constants are set by rules from $\varepsilon$, $n$, $D$ and the data: $\lambda_w=\max(\kappa(2\varepsilon+\delta_s),\lambda_{\rm reg})$, robust CV for $\lambda_{\rm reg}$.
+      \item $\kappa\in\{0.1,0.3,1\}$ gives the same curve: \key{no hand tuning}.
+      \item At $\varepsilon=0.1$: 0.22 vs.\ 0.39 (corrupted KRR) and 0.40 (nonrobust RFF).
+    \end{itemize}
+  \end{column}
+  \end{columns}
+  \note{This is the main empirical result. We tuned the one free constant on four attacks and report the worst case over five others. The robust pipeline roughly halves the error of the baselines, but there is still a gap to the clean oracle that grows with epsilon.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{More features help the robust pipeline}
+  \begin{columns}[c]
+  \begin{column}{0.56\textwidth}\centering
+    \begin{tikzpicture}
+    \begin{semilogxaxis}[width=\linewidth,height=5.0cm,
+      xlabel={number of random features $D$},ylabel={RMSE$/$std$(f_\star)$},
+      xmin=300,xmax=1550,ymin=0,ymax=0.4,
+      xtick={340,680,1360},xticklabels={340,680,1360},log ticks with fixed point,
+      grid=major,grid style={brand!12},axis line style={navy},tick style={navy},
+      tick label style={font=\scriptsize},label style={font=\small},
+      legend columns=2,legend cell align=left,
+      legend style={at={(0.5,1.03)},anchor=south,draw=none,font=\scriptsize,/tikz/every even column/.append style={column sep=6pt}}]
+      \addplot[gold,line width=1.4pt,mark=triangle*] table[x=D,y=nonrobust_RFF]{data/dsweep_band10.dat};
+      \addlegendentry{nonrobust RFF}
+      \addplot[grayline,line width=1.4pt,dashdotted,mark=square*,mark size=1.5pt] table[x=D,y=corrupted_KRR]{data/dsweep_band10.dat};
+      \addlegendentry{corrupted KRR}
+      \addplot[mutegreen,line width=1.4pt,densely dotted,mark=*] table[x=D,y=single_split]{data/dsweep_band10.dat};
+      \addlegendentry{robust, single split}
+      \addplot[accent,line width=1.8pt,mark=diamond*,mark size=2.5pt,error bars/.cd,y dir=both,y explicit]
+        table[x=D,y=5-fold_overlap_mean,y error=5-fold_overlap_mean_sd]{data/dsweep_band10.dat};
+      \addlegendentry{robust, 5-fold cross-fit}
+      \addplot[navy,line width=1.4pt,dashed,mark=o] table[x=D,y=oracle_clean_RFF]{data/dsweep_band10.dat};
+      \addlegendentry{oracle clean RFF}
+    \end{semilogxaxis}
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{0.4\textwidth}
+    {\small \texttt{band10} attack, $\varepsilon=0.1$, $n=2000$, 5 trials.}
+    \begin{itemize}
+      \item With the floor, the robust error \key{follows the clean RFF floor down} as $D$ grows: 0.157 $\to$ 0.124.
+      \item 5-fold cross-fitting ($\widehat\Sigma$ on one fold, regress on the other four, average) beats one split at every $D$.
+      \item Contrast with Part II: we never needed $n\gtrsim D^2$.
+    \end{itemize}
+  \end{column}
+  \end{columns}
+  \note{The barrier said large D is the enemy of relative accuracy. With the whitening floor, going from 340 to 1360 features helps instead of hurts. Cross-fitting uses the data more efficiently than one split.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{What does the robustness work?}
+  {\small $\varepsilon=0.1$, $n=2000$, $D=1360$, 3 trials. RMSE$/$std$(f_\star)$; time per fit.}
+  \par\smallskip
+  \centering
+  \renewcommand{\arraystretch}{1.05}\small
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{Estimator} & \textbf{band10} & \textbf{cluster} & \textbf{lowvar} & \textbf{gross} & \textbf{time} \\
+    \midrule
+    corrupted KRR & 0.311 & 0.317 & 0.093 & 0.091 & \\
+    nonrobust RFF & 0.316 & 0.367 & 0.199 & 21.5 & \\
+    \midrule
+    whitened GD, covariate filter (sample ref.) & 0.146 & 0.235 & 0.120 & 0.122 & 12\,s \\
+    whitened GD, \emph{no} filter & 0.146 & 0.235 & 0.120 & 0.122 & 12\,s \\
+    whitened GD + intercept, no filter & \textbf{0.118} & \textbf{0.114} & 0.116 & 0.116 & 11\,s \\
+    trimmed ridge, no whitening & 0.167 & \textbf{0.114} & 0.115 & 0.116 & \textbf{0.5\,s} \\
+    \quad started from nonrobust ridge & 0.227 & 0.494 & 0.266 & 0.114 & 3\,s \\
+    \midrule
+    oracle clean RFF & 0.104 & 0.104 & 0.104 & 0.104 & \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \begin{takeaway}
+    The covariate filter with a sample reference \key{never fired}: \key{trimming} from a good start does the work, and
+    whitening mainly helps on the band attack. Plain trimmed ridge is $20\times$ faster and nearly as good.
+  \end{takeaway}
+  \note{Ablation. Removing the filter changes nothing because it never triggers. Adding an intercept fixed the cluster attack. Trimmed ridge without any whitening is almost as good except on band10, and much faster. Initialization matters: starting from the nonrobust fit fails.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Cost compared to prior work}
+  \renewcommand{\arraystretch}{1.2}\small
+  \begin{tabularx}{\linewidth}{@{}Xcc@{}}
+    \toprule
+    \textbf{Method} & \textbf{Time} & \textbf{Space} \\
+    \midrule
+    Exact KRR (nonrobust) & $O(n^3)$ & $O(n^2)$ \\
+    Robust regression in kernel space (ITGD on the $n\times n$ kernel matrix) & $O(n^2)$ per iteration & $O(n^2)$ \\
+    Relative-error filter [Cheng et al.\ 2019] on features & $\approx\widetilde O(ND^2)$, needs $N\approx D^2/\varepsilon^2$ & $O(ND)$ \\
+    Matrix depth [Chen, Gao, Ren 2018] & not polynomial & -- \\
+    \midrule
+    \textbf{Ours:} sample $\widehat\Sigma$ + floored whitening + trimmed GD & $O(nD^2+D^3+TnD)$ & $O(nD+D^2)$ \\
+    \quad with $D\approx\sqrt n\log n$ & $\widetilde O(n^2)$ total & $\widetilde O(n^{1.5})$ \\
+    \bottomrule
+  \end{tabularx}
+  \par\medskip
+  \begin{itemize}
+    \item The floor lets us use the \key{plain sample covariance}: no $D^2$-sample robust estimator, no $D^4$-type cost.
+    \item Measured ($n=2000$, $D=1360$): whitened GD about 11\,s per fit; trimmed ridge without whitening 0.5\,s.
+  \end{itemize}
+  \note{Costs: exact KRR is cubic. Working in feature space costs n D squared for the covariance and D cubed for one eigendecomposition. With the usual D this is about n squared up to logs, and memory is n to the 1.5 instead of n squared. T is the number of gradient steps.}
+\end{frame}
+
+% =====================================================================
+\section{IV. Takeaways}
+\partslide{Part IV}{Takeaways and next steps}{What we learned, and where the theory goes from here}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Key takeaways}
+  \begin{columns}[t]
+  \begin{column}{0.31\textwidth}
+    {\Large\bfseries\color{golddark}1}\par
+    \textbf{Reduction.} One corrupted input ruins a whole row \emph{and} column of $K$. Random features shrink that to
+    \key{one bad row}: robust linear regression in $\mathbb{R}^D$.
+  \end{column}
+  \begin{column}{0.31\textwidth}
+    {\Large\bfseries\color{golddark}2}\par
+    \textbf{Barrier.} Poly-time relative-error covariance needs $\sim D^2/\varepsilon^2$ samples, but random features
+    need $D\gtrsim\sqrt n\log n$. For large $n$, \key{both cannot hold}. The gap is computational, not statistical.
+  \end{column}
+  \begin{column}{0.31\textwidth}
+    {\Large\bfseries\color{golddark}3}\par
+    \textbf{What works.} Skip relative accuracy: a \key{whitening floor} plus trimming beats corrupted KRR and nonrobust
+    RFF on every held-out attack, with no hand tuning, and improves as $D$ grows.
+  \end{column}
+  \end{columns}
+  \bigskip
+  \begin{callout}[Honest caveats]
+    Results are synthetic ($d=10$, Gaussian inputs, known $f_\star$); a gap to the clean oracle remains and grows with
+    $\varepsilon$; the infeasibility statement is up to constants and log factors and uses SQ-type evidence for the $D^2$ cost.
+  \end{callout}
+  \note{Three messages, same as the poster, with the third updated by the November experiments.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Limitations and open questions}
+  \begin{itemize}
+    \item \textbf{No end-to-end guarantee yet.} The floored pipeline works empirically; the theorem is open. Prove a prediction bound for trimmed, ridge-floored regression
+          that needs only additive covariance error, so no $\lambda_{\min}(\Sigma)$ appears.
+    \item \textbf{Fewer features.} Sample features by ridge leverage scores so $D$ scales with the effective dimension
+          $d_\lambda\ll\sqrt n$; the leverage scores themselves must be estimated from corrupted data.
+    \item \textbf{Simplify the pipeline.} Trimmed ridge without whitening is nearly as good and $20\times$ faster;
+          understand when whitening is needed (band attacks) and drop what is not.
+    \item \textbf{Extend iterative hard thresholding to ridge regression:} robust ridge regression is largely unexplored,
+          and it is not known whether ITGD keeps its guarantees with a ridge penalty.
+    \item \textbf{Only synthetic data so far.} Next: Friedman \#1 and a social-media productivity dataset.
+  \end{itemize}
+  \note{Close with the open problems. The first is the core theory contribution we are working on for the paper.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{References}
+  \scriptsize
+  \setlength{\parskip}{3pt}
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[1]}P.~Abdalla, N.~Zhivotovskiy. Covariance estimation: optimal dimension-free guarantees for adversarial corruption and heavy tails. J.\ Eur.\ Math.\ Soc., 2024.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[2]}M.~Chen, C.~Gao, Z.~Ren. Robust covariance and scatter matrix estimation under Huber's contamination model. Ann.\ Stat., 2018.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[3]}Y.~Cheng, I.~Diakonikolas, R.~Ge, D.~Woodruff. Faster algorithms for high-dimensional robust covariance estimation. COLT, 2019.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[4]}I.~Diakonikolas, D.~Kane, A.~Stewart. Statistical query lower bounds for robust estimation of high-dimensional Gaussians and Gaussian mixtures. FOCS, 2017.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[5]}Y.~Dong, S.~B.~Hopkins, J.~Li. Quantum entropy scoring for fast robust mean estimation and improved outlier detection. NeurIPS, 2019.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[6]}A.~Rahimi, B.~Recht. Random features for large-scale kernel machines. NeurIPS, 2007.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[7]}A.~Rathnashyam, A.~Gittens. Iterative thresholding for non-linear learning in the strong $\varepsilon$-contamination model. arXiv:2409.03703, 2024.\par
+  \hangindent=1.6em\noindent\makebox[1.6em][l]{[8]}A.~Rudi, L.~Rosasco. Generalization properties of learning with random features. NeurIPS, 2017.\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\darkslidetrue
+\begin{frame}[plain]
+  \centering\vfill
+  {\color{white}\Huge\bfseries Thank you\par}\vspace{0.3cm}
+  {\color{gold}\rule{0.3\paperwidth}{2pt}}\par\vspace{0.4cm}
+  {\color{sage}\normalsize Code and paper: \texttt{github.com/scheee2/Outlier-Robust-Kernel-Learning}\par}
+  \vfill
+  \includegraphics[height=1.2cm]{figures/trail_logo_vector.pdf}\hspace{0.8cm}%
+  \includegraphics[height=1.0cm]{figures/rpi_logo_white.pdf}
+  \vspace{0.6cm}
+\end{frame}
+\darkslidefalse
+
+\end{document}

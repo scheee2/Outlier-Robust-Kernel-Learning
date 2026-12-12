@@ -1,0 +1,4 @@
+D 5-fold_overlap_mean clean_KRR corrupted_KRR nonrobust_RFF oracle_clean_RFF single_split 5-fold_overlap_mean_sd clean_KRR_sd corrupted_KRR_sd nonrobust_RFF_sd oracle_clean_RFF_sd single_split_sd
+340 0.1572 0.0827 0.3044 0.3460 0.1408 0.2037 0.0069 0.0032 0.0276 0.0259 0.0052 0.0249
+680 0.1431 0.0850 0.2975 0.3243 0.1138 0.1863 0.0177 0.0048 0.0178 0.0216 0.0043 0.0500
+1360 0.1241 0.0852 0.3025 0.3110 0.1016 0.1706 0.0108 0.0015 0.0069 0.0098 0.0025 0.0235
